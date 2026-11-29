@@ -43,7 +43,7 @@ jobs:
   deploy:
     needs: tests
     runs-on: ubuntu-22.04
-    if: github.ref == 'refs/heads/v2'
+    if: github.ref == 'refs/heads/v2' || github.ref == 'refs/heads/v3'
     steps:
       - uses: actions/checkout@v4
       - name: Install pnpm
@@ -87,5 +87,5 @@ jobs:
           fi
           CORE_VERSION=$(jq -r '.version' packages/core/package.json)
           git commit -m "chore(release): update starter package version to $CORE_VERSION"
-          git push origin HEAD:changeset-release/v2
+          git push origin HEAD:changeset-release/${{ github.ref_name }}
         shell: bash

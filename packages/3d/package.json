@@ -1,6 +1,6 @@
 {
   "name": "@canvasengine/3d",
-  "version": "0.1.0",
+  "version": "3.0.0-next.0",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -13,7 +13,7 @@
   },
   "peerDependencies": {
     "@pixi/3d": "^0.1.0",
-    "canvasengine": "^2.5.2",
+    "canvasengine": "workspace:^",
     "pixi.js": "^8.23.0"
   },
   "devDependencies": {
@@ -31,7 +31,12 @@
     "type": "git",
     "url": "git+https://github.com/RSamaium/CanvasEngine.git"
   },
-  "keywords": ["canvas", "pixijs", "reactive", "3d"],
+  "keywords": [
+    "canvas",
+    "pixijs",
+    "reactive",
+    "3d"
+  ],
   "publishConfig": {
     "access": "public"
   }

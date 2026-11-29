@@ -1,14 +1,23 @@
 {
-    "$schema": "https://unpkg.com/@changesets/config@3.0.1/schema.json",
-    "changelog": "@changesets/cli/changelog",
-    "commit": false,
-    "fixed": [],
-    "linked": [],
-    "access": "restricted",
-    "baseBranch": "v2",
-    "updateInternalDependencies": "patch",
-    "ignore": [],
-    "___experimentalUnsafeOptions_WILL_CHANGE_IN_PATCH": {
-      "onlyUpdatePeerDependentsWhenOutOfRange": true
-    }
+  "$schema": "https://unpkg.com/@changesets/config@3.0.1/schema.json",
+  "changelog": "@changesets/cli/changelog",
+  "commit": false,
+  "fixed": [
+    [
+      "canvasengine",
+      "@canvasengine/compiler",
+      "@canvasengine/presets",
+      "@canvasengine/testing",
+      "@canvasengine/tiled",
+      "@canvasengine/3d"
+    ]
+  ],
+  "linked": [],
+  "access": "restricted",
+  "baseBranch": "v3",
+  "updateInternalDependencies": "patch",
+  "ignore": [],
+  "___experimentalUnsafeOptions_WILL_CHANGE_IN_PATCH": {
+    "onlyUpdatePeerDependentsWhenOutOfRange": true
   }
+}

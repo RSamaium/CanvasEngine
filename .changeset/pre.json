@@ -1,0 +1,17 @@
+{
+  "mode": "pre",
+  "tag": "next",
+  "initialVersions": {
+    "@canvasengine/3d": "0.1.0",
+    "@canvasengine/compiler": "2.5.0",
+    "canvasengine": "2.6.0",
+    "@canvasengine/presets": "2.6.0",
+    "@canvasengine/testing": "2.4.1",
+    "@canvasengine/tiled": "2.4.1",
+    "@canvasengine/tilemap": "5.0.2",
+    "sample": "1.0.0"
+  },
+  "changesets": [
+    "canvasengine-v3"
+  ]
+}
