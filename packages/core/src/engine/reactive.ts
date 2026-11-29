@@ -1,4 +1,4 @@
-import { ArrayChange, ObjectChange, Signal, WritableArraySignal, WritableObjectSignal, isComputed, isSignal, signal, computed } from "@signe/reactive";
+import { ArrayChange, ObjectChange, Signal, WritableArraySignal, WritableObjectSignal, isComputed, isSignal, signal, computed, untracked } from "@signe/reactive";
 import { isAnimatedSignal, AnimatedSignal } from "./animation";
 import {
   Observable,
@@ -814,8 +814,9 @@ export function createComponent(tag: string, props?: Props): Element {
           element.propSubscriptions.push(
             _value.observable.subscribe((value) => {
               // An array signal emits change records ({ type, items }): props get the array
-              if (isArrayChangeRecord(value) && Array.isArray(_value())) {
-                value = _value();
+              if (isArrayChangeRecord(value)) {
+                const current = untracked(() => _value());
+                if (Array.isArray(current)) value = current;
               }
               if (isElementFrozen(element)) {
                 // Keep the latest value (the initial one included) to

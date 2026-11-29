@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from 'vitest'
-import { signal } from 'canvasengine'
+import { effect, signal } from 'canvasengine'
 import { createComponent, registerComponent } from '../../packages/core/src/engine/reactive'
 
 describe('Array props', () => {
@@ -73,6 +73,18 @@ describe('Array props', () => {
       const element = createComponent('Recorder', { path })
       path().push(3)
       expect(lastValue(element, 'path')).toEqual([1, 2, 3])
+    })
+
+    test('do not make the code that changes them depend on them', () => {
+      const path = signal([1, 2])
+      createComponent('Recorder', { path })
+      let runs = 0
+      effect(() => {
+        runs++
+        if (runs === 1) path.set([3, 4])
+      })
+      path.set([5, 6])
+      expect(runs).toBe(1)
     })
   })
 })
