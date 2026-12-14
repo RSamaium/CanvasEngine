@@ -322,6 +322,9 @@ const inverse = (obj) => {
 
 const inverseKeyCodeTable = inverse(keyCodeTable)
 
+/** The diagonals `getDirection` gives when two directions on two axes are held: a control may be bound to them. */
+const DIAGONALS: readonly string[] = ['up_left', 'up_right', 'down_left', 'down_right'];
+
 /**
  * Keyboard input controls implementation
  * 
@@ -391,21 +394,26 @@ export class KeyboardControls extends ControlsBase {
         if (this.stop) return;
 
         const direction = this.getDirection();
-        if (direction !== 'none') {
-            // Trigger only the composite direction
-            const directionControl = this.boundKeys[direction];
-            if (directionControl) {
-                const { keyDown } = directionControl.options;
-                if (keyDown) {
-                    this.applyInput(direction);
-                }
+        // A diagonal is no key of its own: it is held while its two directions are. Its state follows them, so `repeat`
+        // and the count of a control bound to it (`bind: 'up_left'`) work as for a real key.
+        for (const diagonal of DIAGONALS) {
+            const held = diagonal === direction;
+            const state = this.keyState[diagonal];
+            if (held && !state) this.keyState[diagonal] = { count: 0, isDown: true };
+            else if (state && state.isDown !== held) {
+                state.isDown = held;
+                state.count = 0;
             }
-        } else {
-            // Process other controls as before
-            const boundKeys = Object.keys(this.boundKeys);
-            for (let keyName of boundKeys) {
-                this.applyInput(keyName);
-            }
+        }
+
+        // A control bound to the diagonal replaces its two directions; without one, both directions apply.
+        const replaced = DIAGONALS.includes(direction) && this.boundKeys[direction]
+            ? direction.split('_')
+            : [];
+        // Every key held applies: the directions, and the other controls (an action while moving).
+        for (const keyName of Object.keys(this.boundKeys)) {
+            if (replaced.includes(keyName)) continue;
+            this.applyInput(keyName);
         }
     }
 
