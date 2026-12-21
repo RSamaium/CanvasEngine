@@ -697,6 +697,128 @@ export function destroyElement(element: Element | Element[]) {
 }
 
 /**
+ * Puts the props of an element in `element.props` and follows each signal among them: when it changes, the new value goes to
+ * `element.props` and to the component (`onUpdate`). Used when the element is created, and again when a tracked item of a loop
+ * takes the props of its new value.
+ */
+function bindElementProps(element: Element, props: Props) {
+  const instance = element.componentInstance;
+  const recursiveProps = (props, path = "") => {
+    const _set = (path, key, value) => {
+      if (path == "") {
+        element.props[key] = value;
+        return;
+      }
+      set(element.props, path + "." + key, value);
+    };
+
+    Object.entries(props).forEach(([key, value]: [string, unknown]) => {
+      // `[0, spin, 0]`: track the signals inside the array
+      if (!NON_REACTIVE_ARRAY_PROPS.has(key) && Array.isArray(value) && value.some((item) => isSignal(item))) {
+        const items = value;
+        const reactiveArray = computed(() => items.map((item) => (isSignal(item) ? (item as Signal<any>)() : item)));
+        element.propSubscriptions.push((reactiveArray as any).subscription);
+        value = reactiveArray;
+      }
+      if (isSignal(value)) {
+        const _value = value as Signal<any>;
+        if ("dependencies" in _value && _value.dependencies.size == 0) {
+          _set(path, key, _value());
+          // Handle freeze prop initialization
+          if (key === "freeze") {
+            element.isFrozen = _value() === true;
+          }
+          return;
+        }
+
+        // Handle freeze prop as signal
+        if (key === "freeze") {
+          element.isFrozen = _value() === true;
+
+          // Pause/resume animatedSignals based on initial freeze state
+          handleAnimatedSignalsFreeze(element, element.isFrozen);
+
+          element.propSubscriptions.push(
+            _value.observable.subscribe((freezeValue) => {
+              // Being destroyed: the element stays frozen
+              if (isUpdateSuspended(element)) return;
+              const wasFrozen = element.isFrozen;
+              element.isFrozen = freezeValue === true;
+
+              // Handle animatedSignal pause/resume when freeze state changes
+              if (wasFrozen !== element.isFrozen) {
+                handleAnimatedSignalsFreeze(element, element.isFrozen);
+                if (!element.isFrozen) flushPendingUpdates(element);
+              }
+            })
+          );
+          return;
+        }
+
+        const pendingKey = (path ? path + "." : "") + key;
+        const applyValue = (value) => {
+          _set(path, key, value);
+          if (element.directives[key]) {
+            element.directives[key].onUpdate?.(value, element);
+          }
+          if (key == "tick") {
+            return
+          }
+          instance.onUpdate?.(
+            path == ""
+              ? {
+                [key]: value,
+              }
+              : set({}, path + "." + key, value)
+          );
+        };
+        element.propSubscriptions.push(
+          _value.observable.subscribe((value) => {
+            // An array signal emits change records ({ type, items }): props get the array
+            if (isArrayChangeRecord(value)) {
+              const current = untracked(() => _value());
+              if (Array.isArray(current)) value = current;
+            }
+            if (isElementFrozen(element)) {
+              // Keep the latest value (the initial one included) to
+              // re-apply on unfreeze
+              (element.pendingUpdates ??= new Map()).set(pendingKey, () => applyValue(_value()));
+              // Pause animatedSignal if it's an animated signal
+              if (isAnimatedSignal(_value as any)) {
+                (_value as unknown as AnimatedSignal<any>).pause();
+              }
+              return;
+            }
+            element.pendingUpdates?.delete(pendingKey);
+
+            // Resume animatedSignal if it was paused
+            if (isAnimatedSignal(_value as any)) {
+              (_value as unknown as AnimatedSignal<any>).resume();
+            }
+
+            applyValue(value);
+          })
+        );
+      } else {
+        // Handle freeze prop as direct boolean
+        if (key === "freeze") {
+          element.isFrozen = value === true;
+
+          // Pause/resume animatedSignals based on freeze state
+          handleAnimatedSignalsFreeze(element, element.isFrozen);
+        }
+        if (isObject(value) && key != "context" && !isElement(value)) {
+          recursiveProps(value, (path ? path + "." : "") + key);
+        } else {
+          _set(path, key, value);
+        }
+      }
+    });
+  };
+  recursiveProps(props);
+}
+
+/**
  * Creates a virtual element or a representation thereof, with properties that can be dynamically updated based on BehaviorSubjects.
  *
  * @param {string} tag - The tag name of the element to create.
@@ -742,119 +864,7 @@ export function createComponent(tag: string, props?: Props): Element {
 
   // Iterate over each property in the props object
   if (props) {
-    const recursiveProps = (props, path = "") => {
-      const _set = (path, key, value) => {
-        if (path == "") {
-          element.props[key] = value;
-          return;
-        }
-        set(element.props, path + "." + key, value);
-      };
-
-      Object.entries(props).forEach(([key, value]: [string, unknown]) => {
-        // `[0, spin, 0]`: track the signals inside the array
-        if (!NON_REACTIVE_ARRAY_PROPS.has(key) && Array.isArray(value) && value.some((item) => isSignal(item))) {
-          const items = value;
-          const reactiveArray = computed(() => items.map((item) => (isSignal(item) ? (item as Signal<any>)() : item)));
-          element.propSubscriptions.push((reactiveArray as any).subscription);
-          value = reactiveArray;
-        }
-        if (isSignal(value)) {
-          const _value = value as Signal<any>;
-          if ("dependencies" in _value && _value.dependencies.size == 0) {
-            _set(path, key, _value());
-            // Handle freeze prop initialization
-            if (key === "freeze") {
-              element.isFrozen = _value() === true;
-            }
-            return;
-          }
-
-          // Handle freeze prop as signal
-          if (key === "freeze") {
-            element.isFrozen = _value() === true;
-
-            // Pause/resume animatedSignals based on initial freeze state
-            handleAnimatedSignalsFreeze(element, element.isFrozen);
-
-            element.propSubscriptions.push(
-              _value.observable.subscribe((freezeValue) => {
-                // Being destroyed: the element stays frozen
-                if (isUpdateSuspended(element)) return;
-                const wasFrozen = element.isFrozen;
-                element.isFrozen = freezeValue === true;
-
-                // Handle animatedSignal pause/resume when freeze state changes
-                if (wasFrozen !== element.isFrozen) {
-                  handleAnimatedSignalsFreeze(element, element.isFrozen);
-                  if (!element.isFrozen) flushPendingUpdates(element);
-                }
-              })
-            );
-            return;
-          }
-
-          const pendingKey = (path ? path + "." : "") + key;
-          const applyValue = (value) => {
-            _set(path, key, value);
-            if (element.directives[key]) {
-              element.directives[key].onUpdate?.(value, element);
-            }
-            if (key == "tick") {
-              return
-            }
-            instance.onUpdate?.(
-              path == ""
-                ? {
-                  [key]: value,
-                }
-                : set({}, path + "." + key, value)
-            );
-          };
-          element.propSubscriptions.push(
-            _value.observable.subscribe((value) => {
-              // An array signal emits change records ({ type, items }): props get the array
-              if (isArrayChangeRecord(value)) {
-                const current = untracked(() => _value());
-                if (Array.isArray(current)) value = current;
-              }
-              if (isElementFrozen(element)) {
-                // Keep the latest value (the initial one included) to
-                // re-apply on unfreeze
-                (element.pendingUpdates ??= new Map()).set(pendingKey, () => applyValue(_value()));
-                // Pause animatedSignal if it's an animated signal
-                if (isAnimatedSignal(_value as any)) {
-                  (_value as unknown as AnimatedSignal<any>).pause();
-                }
-                return;
-              }
-              element.pendingUpdates?.delete(pendingKey);
-
-              // Resume animatedSignal if it was paused
-              if (isAnimatedSignal(_value as any)) {
-                (_value as unknown as AnimatedSignal<any>).resume();
-              }
-
-              applyValue(value);
-            })
-          );
-        } else {
-          // Handle freeze prop as direct boolean
-          if (key === "freeze") {
-            element.isFrozen = value === true;
-
-            // Pause/resume animatedSignals based on freeze state
-            handleAnimatedSignalsFreeze(element, element.isFrozen);
-          }
-          if (isObject(value) && key != "context" && !isElement(value)) {
-            recursiveProps(value, (path ? path + "." : "") + key);
-          } else {
-            _set(path, key, value);
-          }
-        }
-      });
-    };
-    recursiveProps(props);
+    bindElementProps(element, props);
   }
 
   instance.onInit?.(element.props);
@@ -1468,10 +1478,16 @@ export function loop<T>(
       return updated;
     };
 
+    /**
+     * Gives a tracked element, already drawn, the value of its new item: its props follow the signals of the new item (the old
+     * subscriptions read the old item), and its children, when they have the same shape, take the props of the new children.
+     */
     const patchTrackedElement = (target: Element, source: Element) => {
       const nextProps = { ...source.props };
-      const nextPropObservables = source.propObservables;
       const updatedHotChildren = updateTrackedHotChildren(target.props.children, source.props.children);
+      if (!updatedHotChildren) {
+        patchTrackedChildren(target.props.children, source.props.children);
+      }
 
       patchDefinePropsSignals(target, source);
 
@@ -1482,18 +1498,38 @@ export function loop<T>(
       // mounted, so adopting its children would orphan the mounted ones.
       nextProps.children = target.props.children;
 
+      target.propSubscriptions?.forEach((sub) => sub.unsubscribe());
+      target.propSubscriptions = [];
       target.props = nextProps;
-      target.propObservables = nextPropObservables;
-      target.componentInstance.onUpdate?.(nextProps);
+      target.propObservables = source.propObservables;
+      if (source.propObservables) {
+        // Children are patched above and the context stays the target's: only the other props follow the new item
+        const { children: _children, context: _context, ...propObservables } = source.propObservables as Props;
+        bindElementProps(target, propObservables);
+      }
+      target.componentInstance.onUpdate?.(target.props);
       Object.entries(target.directives).forEach(([name, directive]) => {
-        if (name in nextProps) {
-          directive.onUpdate?.(nextProps[name], target);
+        if (name in target.props) {
+          directive.onUpdate?.(target.props[name], target);
         }
       });
 
       // Release the whole throwaway tree (display objects, directives,
       // nested subscriptions), not only its top-level subscriptions.
       disposeUnmountedTree(source);
+    };
+
+    /** Patches the children of a tracked element one by one when the new tree has the same children (same count, same tags). */
+    const patchTrackedChildren = (targetChildren: any, sourceChildren: any) => {
+      if (!targetChildren || !sourceChildren) return;
+      const targetList = Array.isArray(targetChildren) ? targetChildren : [targetChildren];
+      const sourceList = Array.isArray(sourceChildren) ? sourceChildren : [sourceChildren];
+      if (targetList.length !== sourceList.length) return;
+      const sameShape = targetList.every(
+        (child, index) => isElement(child) && isElement(sourceList[index]) && child.tag === sourceList[index].tag
+      );
+      if (!sameShape) return;
+      targetList.forEach((child, index) => patchTrackedElement(child, sourceList[index]));
     };
 
     const trackElement = (element: Element, key: string | number, item: T, index: number | string) => {

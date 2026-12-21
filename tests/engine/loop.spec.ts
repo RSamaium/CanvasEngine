@@ -1,6 +1,8 @@
 import { loop, Container, h, signal, Text, computed, mount, createHotComponent, effect, useDefineProps, cond, Graphics } from "canvasengine";
 import { describe, expect, test, vi } from "vitest";
 import { TestBed } from "../../packages/core/testing";
+import { DOMContainer } from "../../packages/core/src/components/DOMContainer";
+import { DOMElement } from "../../packages/core/src/components/DOMElement";
 
 describe("loop with array", () => {
 
@@ -1206,5 +1208,59 @@ describe("loop insert position", () => {
     items.set([{ id: "a" }, { id: "b" }, c]);
 
     await vi.waitFor(() => expect(texts(container)).toEqual(["a", "b", "c"]));
+  });
+});
+
+describe("loop tracked item whose content changes", () => {
+  test("redraws a child of the item, keeping the item", async () => {
+    const items = signal([{ id: 1, label: "IN PROGRESS" }]);
+    const value = loop(items, (item) => h(Container, {}, h(Text, { text: item.label })), { track: (item) => item.id });
+    const container = await TestBed.createComponent(Container, {}, value);
+    const row = container.componentInstance.children[0];
+
+    items.set([{ id: 1, label: "DONE" }]);
+
+    await vi.waitFor(() => {
+      expect((container.componentInstance.children[0].children[0] as any).text).toBe("DONE");
+    });
+    expect(container.componentInstance.children[0] === row).toBe(true);
+  });
+
+  test("a prop that also reads another signal reads the new item", async () => {
+    const items = signal([{ id: 1, x: 10 }]);
+    const shown = signal(true);
+    const value = loop(items, (item) => h(Container, { x: computed(() => (shown() ? item.x : 0)) }), { track: (item) => item.id });
+    const container = await TestBed.createComponent(Container, {}, value);
+
+    items.set([{ id: 1, x: 20 }]);
+    await vi.waitFor(() => expect((container.componentInstance.children[0] as any).x).toBe(20));
+
+    shown.set(false);
+    shown.set(true);
+    await vi.waitFor(() => expect((container.componentInstance.children[0] as any).x).toBe(20));
+  });
+
+  test("redraws the text and style of an HTML row in a DOMContainer", async () => {
+    document.body.innerHTML = '<div id="root"></div>';
+    const missions = signal([{ id: "m1", name: "Lost cargo", done: false }]);
+    const value = loop(
+      missions,
+      (m) =>
+        h(DOMElement, { element: "div", attrs: { class: "row" } }, [
+          h(DOMElement, { element: "span", attrs: { class: "name" }, textContent: m.name }),
+          h(DOMElement, { element: "span", attrs: { class: "status", style: { color: m.done ? "orange" : "cyan" } }, textContent: m.done ? "DONE" : "IN PROGRESS" }),
+        ]),
+      { track: (m) => m.id }
+    );
+    await TestBed.createComponent(DOMContainer, {}, value);
+    const status = () => document.querySelector(".status") as HTMLElement;
+    expect(status().textContent).toBe("IN PROGRESS");
+    const row = document.querySelector(".row");
+
+    missions.set([{ id: "m1", name: "Lost cargo", done: true }]);
+
+    await vi.waitFor(() => expect(status().textContent).toBe("DONE"));
+    expect(status().style.color).toBe("orange");
+    expect(document.querySelector(".row") === row).toBe(true);
   });
 });
