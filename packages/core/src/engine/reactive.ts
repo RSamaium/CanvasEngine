@@ -21,6 +21,7 @@ import {
 import { ComponentInstance } from "../components/DisplayObject";
 import { Directive, applyDirective } from "./directive";
 import { isObject, isPromise, set } from "./utils";
+import { toNumeric } from "../utils/functions";
 
 export interface Props {
   [key: string]: any;
@@ -699,6 +700,27 @@ export function destroyElement(element: Element | Element[]) {
   teardownTree(element);
 }
 
+/** Props that hold a number: a template attribute (`x="10"`) gives them as text. */
+const NUMERIC_PROPS = [
+  "x", "y", "width", "height", "minWidth", "minHeight", "maxWidth", "maxHeight",
+  "scale", "anchor", "pivot", "skew", "rotation", "angle", "alpha", "zIndex",
+  "radius", "borderRadius", "worldWidth", "worldHeight", "screenWidth", "screenHeight",
+];
+
+/** Converts numeric strings to numbers, on a copy when there is something to convert. */
+function normalizeNumericProps(props: Props): Props {
+  let normalized = props;
+  for (const key of NUMERIC_PROPS) {
+    const value = props[key];
+    if (typeof value !== "string") continue;
+    const numeric = toNumeric(value);
+    if (numeric === value) continue;
+    if (normalized === props) normalized = { ...props };
+    normalized[key] = numeric;
+  }
+  return normalized;
+}
+
 /**
  * Creates a virtual element or a representation thereof, with properties that can be dynamically updated based on BehaviorSubjects.
  *
@@ -713,6 +735,8 @@ export function createComponent(tag: string, props?: Props): Element {
   if (!components[tag]) {
     throw new Error(`Component ${tag} is not registered`);
   }
+  // The attributes of an HTML element stay as they are written
+  if (props && tag !== "DOMElement") props = normalizeNumericProps(props);
   const instance = new components[tag]();
   const element: Element = {
     tag,
