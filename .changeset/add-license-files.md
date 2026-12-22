@@ -1,5 +1,6 @@
 ---
 "canvasengine": patch
+"@canvasengine/agent": patch
 "@canvasengine/compiler": patch
 "@canvasengine/presets": patch
 "@canvasengine/testing": patch
