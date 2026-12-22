@@ -1,0 +1,227 @@
+import { toPlain } from "./values";
+
+export interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** What is known of an element of the scene. */
+export interface NodeInfo {
+  /** Short name given by the agent, stable for the life of the element. */
+  ref: string;
+  tag: string;
+  id?: string;
+  /** Position in the parent. */
+  x: number;
+  y: number;
+  /** Rectangle covered on the canvas, in pixels. */
+  box: Box;
+  rotation: number;
+  scale: { x: number; y: number };
+  alpha: number;
+  /** False when the element, or one of its parents, is hidden or fully transparent. */
+  visible: boolean;
+  /** False when the rectangle is entirely outside the canvas. */
+  onScreen: boolean;
+  interactive: boolean;
+  text?: string;
+}
+
+export interface NodeDetails extends NodeInfo {
+  props: Record<string, any>;
+  parent?: string;
+  children: string[];
+}
+
+const round = (value: number) => (Number.isFinite(value) ? Math.round(value * 100) / 100 : value);
+
+const HIDDEN_PROPS = new Set(["context", "children", "tick", "isRoot", "tickStart", "ref"]);
+
+/** Reads the scene of a mounted canvas. */
+export class Inspector {
+  private refs = new WeakMap<object, string>();
+  private nextRef = 1;
+
+  /** @param getApp - Returns the Pixi application of the current canvas, or throws. */
+  constructor(private getApp: () => any) {}
+
+  get screen(): Box {
+    const { width, height } = this.getApp().screen;
+    return { x: 0, y: 0, width, height };
+  }
+
+  /** Every element of the scene, parents first, in display order. */
+  nodes(): Array<{ node: any; depth: number }> {
+    const found: Array<{ node: any; depth: number }> = [];
+    const visit = (node: any, depth: number) => {
+      const isElement = Boolean(node.getElement?.());
+      if (isElement) found.push({ node, depth });
+      node.children?.forEach((child: any) => visit(child, isElement ? depth + 1 : depth));
+    };
+    const { stage } = this.getApp();
+    if (stage) visit(stage, 0);
+    return found;
+  }
+
+  ref(node: any): string {
+    let ref = this.refs.get(node);
+    if (!ref) {
+      ref = `e${this.nextRef++}`;
+      this.refs.set(node, ref);
+    }
+    return ref;
+  }
+
+  tag(node: any): string {
+    return node.getElement().tag;
+  }
+
+  id(node: any): string | undefined {
+    const id = toPlain(node.getElement().props.id);
+    return id === undefined || id === null ? undefined : String(id);
+  }
+
+  label(node: any): string {
+    const id = this.id(node);
+    return id ? `#${id}` : `${this.tag(node)} ${this.ref(node)}`;
+  }
+
+  text(node: any): string | undefined {
+    if (typeof node.text === "string") return node.text;
+    const content = node.element?.textContent;
+    return typeof content === "string" && content.trim() ? content.trim() : undefined;
+  }
+
+  info(node: any): NodeInfo {
+    const bounds = node.getBounds();
+    const box = {
+      x: round(bounds.x),
+      y: round(bounds.y),
+      width: round(bounds.width),
+      height: round(bounds.height),
+    };
+    let visible = true;
+    for (let current = node; current; current = current.parent) {
+      if (!current.visible || current.alpha <= 0) visible = false;
+    }
+    const { width, height } = this.screen;
+    const info: NodeInfo = {
+      ref: this.ref(node),
+      tag: this.tag(node),
+      x: round(node.x),
+      y: round(node.y),
+      box,
+      rotation: round(node.rotation),
+      scale: { x: round(node.scale.x), y: round(node.scale.y) },
+      alpha: round(node.alpha),
+      visible,
+      onScreen: box.x < width && box.y < height && box.x + box.width > 0 && box.y + box.height > 0,
+      interactive: node.eventMode === "static" || node.eventMode === "dynamic",
+    };
+    const id = this.id(node);
+    if (id) info.id = id;
+    const text = this.text(node);
+    if (text !== undefined) info.text = text;
+    return info;
+  }
+
+  details(node: any): NodeDetails {
+    const { props } = node.getElement();
+    const children = (node.children ?? []).filter((child: any) => child.getElement?.());
+    return {
+      ...this.info(node),
+      props: Object.fromEntries(
+        Object.entries(props)
+          .filter(([key]) => !HIDDEN_PROPS.has(key) && !key.startsWith("_"))
+          .map(([key, value]) => [key, toPlain(value)]),
+      ),
+      ...(node.parent?.getElement?.() ? { parent: this.label(node.parent) } : {}),
+      children: children.map((child: any) => this.label(child)),
+    };
+  }
+
+  /**
+   * Finds elements with `#id`, `Tag`, `Tag#id`, `text=...` or the `e12` name
+   * given by the agent. `[1]` at the end keeps the second match.
+   */
+  find(selector: string): any[] {
+    const indexed = /^(.*)\[(\d+)\]$/.exec(selector.trim());
+    const query = (indexed ? indexed[1] : selector).trim();
+    const nodes = this.nodes().map(({ node }) => node);
+    let matches: any[];
+
+    if (query.startsWith("text=")) {
+      const text = query.slice(5).trim().toLowerCase();
+      matches = nodes.filter((node) => this.text(node)?.toLowerCase().includes(text));
+    } else if (/^e\d+$/.test(query)) {
+      matches = nodes.filter((node) => this.refs.get(node) === query);
+    } else {
+      const parts = /^([A-Za-z][\w]*)?(?:#(.+))?$/.exec(query);
+      if (!parts || !query) {
+        throw new Error(`Invalid selector "${selector}". Use #id, Tag, Tag#id, text=Play or a ref such as e12.`);
+      }
+      const [, tag, id] = parts;
+      matches = nodes.filter((node) => (!tag || this.tag(node) === tag) && (!id || this.id(node) === id));
+    }
+    return indexed ? matches.slice(Number(indexed[2]), Number(indexed[2]) + 1) : matches;
+  }
+
+  /** Finds exactly one element, or throws a message that helps to fix the selector. */
+  findOne(selector: string): any {
+    const matches = this.find(selector);
+    if (matches.length === 1) return matches[0];
+    if (matches.length > 1) {
+      const refs = matches.slice(0, 8).map((node) => `${this.ref(node)} (${this.label(node)})`).join(", ");
+      throw new Error(`"${selector}" matches ${matches.length} elements: ${refs}. Use a ref, or add [0].`);
+    }
+    const ids = [...new Set(this.nodes().map(({ node }) => this.id(node)).filter(Boolean))].slice(0, 20);
+    throw new Error(
+      `No element matches "${selector}". ` +
+      (ids.length ? `Ids in the scene: ${ids.map((id) => `#${id}`).join(", ")}.` : "No element of the scene has an id."),
+    );
+  }
+
+  /** One line per element, indented by depth: short enough to read a whole scene. */
+  outline(maxNodes: number): string {
+    const nodes = this.nodes();
+    const lines = nodes.slice(0, maxNodes).map(({ node, depth }) => {
+      const info = this.info(node);
+      const { box } = info;
+      const flags = [
+        info.text !== undefined && JSON.stringify(info.text.slice(0, 80)),
+        info.interactive && "interactive",
+        info.alpha !== 1 && `alpha=${info.alpha}`,
+        !info.visible && "hidden",
+        info.visible && !info.onScreen && box.width > 0 && "off-screen",
+        this.problem(info),
+      ].filter(Boolean);
+      return `${"  ".repeat(depth)}${info.ref} ${info.tag}${info.id ? `#${info.id}` : ""} ` +
+        `at ${info.x},${info.y} covers ${box.x},${box.y} ${box.width}x${box.height}` +
+        (flags.length ? ` ${flags.join(" ")}` : "");
+    });
+    if (nodes.length > maxNodes) lines.push(`... ${nodes.length - maxNodes} more elements`);
+    return lines.join("\n");
+  }
+
+  /** Values that always come from a mistake in the game. */
+  problems(): string[] {
+    return this.nodes().flatMap(({ node }) => {
+      const problem = this.problem(this.info(node));
+      return problem ? [`${this.label(node)}: ${problem}`] : [];
+    });
+  }
+
+  private problem(info: NodeInfo): string | undefined {
+    const wrong = Object.entries({
+      x: info.x,
+      y: info.y,
+      rotation: info.rotation,
+      "scale.x": info.scale.x,
+      "scale.y": info.scale.y,
+      alpha: info.alpha,
+    }).filter(([, value]) => !Number.isFinite(value));
+    return wrong.length ? `INVALID ${wrong.map(([key, value]) => `${key}=${value}`).join(" ")}` : undefined;
+  }
+}

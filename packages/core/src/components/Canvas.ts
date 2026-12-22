@@ -13,6 +13,7 @@ import { SignalOrPrimitive } from "./types";
 import { DisplayObjectProps, Size } from "./types/DisplayObject";
 import { Scheduler, Tick } from "../directives/Scheduler";
 import { GlobalAssetLoader } from "../utils/GlobalAssetLoader";
+import { registerMountedCanvas } from "../engine/devtools";
 
 interface CanvasElement extends Element<ComponentInstance> {
   render: (rootElement: HTMLElement, app?: Application) => void;
@@ -148,6 +149,10 @@ export const Canvas: ComponentFunction<CanvasProps> = async (props = {}) => {
     });
 
     options.context!.app.set(app)
+
+    canvasElement.effectUnmounts.push(
+      registerMountedCanvas({ element: canvasElement, app }),
+    );
   };
 
   return canvasElement;

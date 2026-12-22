@@ -1,0 +1,66 @@
+# Test a Game in a Browser
+
+`@canvasengine/agent/vitest` starts your game, or one component, in a real browser and plays it from a test. Use it to test behavior: movement, collisions, menus. To test the logic of a component without a browser, see [Testing](/api/testing).
+
+## Basic Usage
+
+```ts
+// @vitest-environment node
+import { afterAll, beforeAll, expect, test } from "vitest"
+import { run, type Game } from "@canvasengine/agent/vitest"
+
+let game: Game
+
+beforeAll(async () => {
+  game = await run("src/game.ce")
+}, 60_000)
+
+afterAll(() => game?.close())
+
+test("the hero moves to the right", async () => {
+  const before = await game.get("#hero")
+  await game.press("right", { frames: 30 })
+  const after = await game.get("#hero")
+
+  expect(after.x).toBeGreaterThan(before.x)
+  expect(await game.errors()).toEqual([])
+})
+```
+
+::: warning
+The test must run in the `node` environment: the game is in the browser, not in the test. It works with any test runner, and in a plain Node script.
+:::
+
+## `run(target, options)`
+
+`target` is the path of a `.ce` file, or a page of the project such as `/?level=2`. Default: `/`. The call fails, with the errors of the game, when it does not start.
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `props` | `object` | `{}` | Props of the component. Only these can change with `setProps` |
+| `seed` | `number` | `1` | Seed of `Math.random()` |
+| `root` | `string` | The current folder | Folder of the project |
+| `headed` | `boolean` | `false` | Shows the browser |
+| `width`, `height` | `number` | `1280`, `720` | Size of the page |
+| `timeout` | `number` | `60000` | Longest time of a call, in milliseconds. After it, the game is considered stuck |
+
+## Methods of `Game`
+
+| Method | Description |
+| --- | --- |
+| `step(frames = 1)` | Plays frames, 60 per second |
+| `press(key, { frames = 3 })` | Holds a key, then releases it |
+| `keyDown(key)`, `keyUp(key)` | Holds a key during other actions |
+| `click(target, { frames = 3 })`, `hover(target)` | Uses the pointer on a [selector](/agent/#find-elements), or a point such as `{ x: 10, y: 20 }` |
+| `drag(target, to, { frames = 10 })` | Moves an element to another one, or to a point |
+| `wheel(target, deltaY)` | Scrolls |
+| `type(text, selector)` | Writes in an HTML field |
+| `get(selector)` | The only element that matches. Fails when there is none, or several |
+| `getAll(selector)` | The elements that match, 20 at most |
+| `state()`, `setState(values)` | What the game shares with [`expose()`](/agent/#share-the-state-of-the-game) |
+| `setProps(props)` | Changes the props given to `run` |
+| `errors()` | The errors of the page |
+| `screenshot(selector)` | A PNG, as a `Uint8Array` |
+| `close()` | Closes the browser |
+
+An element has `x`, `y`, `rotation`, `scale`, `alpha`, `text`, `visible`, `onScreen`, `interactive`, `box` (the rectangle covered on the canvas), `props`, `parent` and `children`.
