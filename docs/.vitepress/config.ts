@@ -53,6 +53,10 @@ const guideMenu = [
         link: "/concepts/dynamic-components",
       },
       {
+        text: "Lazy Loading",
+        link: "/concepts/lazy-loading",
+      },
+      {
         text: "Primitive Animation",
         link: "/concepts/animation",
       },

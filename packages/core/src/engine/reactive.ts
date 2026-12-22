@@ -1050,6 +1050,11 @@ export function createComponent(tag: string, props?: Props): Element {
   async function createElement(parent: Element, child: Element | Observable<any> | Promise<Element>, childOrder?: number) {
     if (isPromise(child)) {
       child = await child;
+      // The parent was destroyed meanwhile
+      if (isTearingDown(parent)) {
+        destroyElement(child as Element);
+        return;
+      }
     }
 
     const childGroups = ((parent as any).__childGroups ??= []);
@@ -1850,6 +1855,30 @@ export function cond(
   return new Observable<{ elements: Element[], type?: "init" | "remove" }>(subscriber => {
     const subscriptions: Subscription[] = [];
 
+    // Identifies the branch being shown: an element created asynchronously is
+    // dropped when the branch changed before it was ready.
+    let currentRenderId = 0;
+
+    const show = (element: Element) => {
+      currentElement = element;
+      subscriber.next({
+        type: "init",
+        elements: [element],
+      });
+    };
+
+    const render = (elementFn: () => Element | Promise<Element>, renderId: number) => {
+      const created = elementFn();
+      if (!isPromise(created)) {
+        show(created as Element);
+        return;
+      }
+      from(created as Promise<Element>).subscribe((element) => {
+        if (renderId === currentRenderId) show(element);
+        else destroyElement(element);
+      });
+    };
+
     const evaluateConditions = () => {
       // Find the first matching condition
       let matchingIndex = -1;
@@ -1877,42 +1906,12 @@ export function cond(
 
         currentConditionIndex = newConditionIndex;
 
+        const renderId = ++currentRenderId;
+
         if (shouldUseElse) {
-          // Render else element
-          let _el = elseElementFn!();
-          if (isPromise(_el)) {
-            from(_el as Promise<Element>).subscribe(el => {
-              currentElement = el;
-              subscriber.next({
-                type: "init",
-                elements: [el],
-              });
-            });
-          } else {
-            currentElement = _el as Element;
-            subscriber.next({
-              type: "init",
-              elements: [currentElement],
-            });
-          }
+          render(elseElementFn!, renderId);
         } else if (matchingIndex >= 0) {
-          // Render matching condition element
-          let _el = allConditions[matchingIndex].elementFn();
-          if (isPromise(_el)) {
-            from(_el as Promise<Element>).subscribe(el => {
-              currentElement = el;
-              subscriber.next({
-                type: "init",
-                elements: [el],
-              });
-            });
-          } else {
-            currentElement = _el as Element;
-            subscriber.next({
-              type: "init",
-              elements: [currentElement],
-            });
-          }
+          render(allConditions[matchingIndex].elementFn, renderId);
         } else {
           // No matching condition and no else
           subscriber.next({
@@ -1937,6 +1936,7 @@ export function cond(
 
     // Return cleanup function
     return () => {
+      currentRenderId++;
       subscriptions.forEach(sub => sub.unsubscribe());
       if (currentElement) {
         destroyElement(currentElement);
