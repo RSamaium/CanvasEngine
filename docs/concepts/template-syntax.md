@@ -278,6 +278,8 @@ When an array is replaced by a new array, use `track` to preserve children whose
 </script>
 ```
 
+When an item keeps its identity but its value changes, its element stays mounted and takes the new values. The components inside the item keep their own state (a counter, a hover) and receive their new props through `defineProps`. A nested `@if` or `@for` keeps the item it was created with.
+
 Without `track`, replacing the whole array keeps the legacy behavior and recreates the loop children.
 
 #### Using method calls

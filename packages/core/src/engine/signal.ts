@@ -6,6 +6,7 @@ import {
 import { isSignal } from "@signe/reactive";
 import type { Element } from "./reactive";
 import { destroyElement, isElement, isElementFrozen, waitForDependencies } from "./reactive";
+import { patchDefinePropsSignals, withReplaceableProps } from "./prop-links";
 import { isPromise } from "./utils";
 import { Tick } from "../directives/Scheduler";
 import { Container } from "../components";
@@ -25,32 +26,12 @@ type HotComponentRecord = {
 const HOT_COMPONENT_PROPS = "__canvasEngineHotProps";
 const HOT_COMPONENT_UPDATE_PROPS = "__canvasEngineUpdateHotProps";
 const DEFINE_PROPS_SIGNALS = "__canvasEngineDefinePropsSignals";
+const COMPONENT_PROPS = "__canvasEngineComponentProps";
+const COMPONENT_LEVELS = "__canvasEngineComponentLevels";
 
 export let currentSubscriptionsTracker: ((subscription: Subscription) => void) | null = null;
 export let currentDefinePropsTracker: ((signals: Record<string, any>) => void) | null = null;
 export let mountTracker: MountFunction | null = null;
-
-const readSignalValue = (value: any) => {
-  const callableValueSignal = value?.__canvasEngineCallableSignalValue;
-  if (callableValueSignal) return callableValueSignal();
-  return isSignal(value) ? value() : value;
-};
-
-const patchDefinePropsSignals = (target: Element, source: Element) => {
-  const targetSignals = (target as any)[DEFINE_PROPS_SIGNALS];
-  const sourceSignals = (source as any)[DEFINE_PROPS_SIGNALS];
-
-  if (!targetSignals || !sourceSignals) {
-    return;
-  }
-
-  Object.entries(sourceSignals as Record<string, any>).forEach(([key, sourceSignal]) => {
-    const targetSignal = targetSignals[key];
-    if (targetSignal && typeof targetSignal.set === "function") {
-      targetSignal.set(readSignalValue(sourceSignal));
-    }
-  });
-};
 
 const getHotComponentRegistry = (): Map<string, HotComponentRecord> => {
   const hotGlobal = globalThis as any;
@@ -231,6 +212,9 @@ function createTrackedComponent<C extends ComponentFunction<any>>(
 
   const applyTrackedEffects = (element: Element) => {
     if (!element) return;
+    // An element made by several functions comes from a component written with other ones (more than `h(Text)`)
+    (element as any)[COMPONENT_LEVELS] = ((element as any)[COMPONENT_LEVELS] ?? 0) + 1;
+    (element as any)[COMPONENT_PROPS] = props;
     element.effectSubscriptions = [
       ...Array.from(allSubscriptions),
       ...((element as any).effectSubscriptions ?? [])
@@ -330,7 +314,7 @@ export function createHotComponent<P>(
         };
 
         const emit = (preserveCurrentElement = false) => {
-          const rendered = createTrackedComponent(record!.component, currentProps);
+          const rendered = withReplaceableProps(() => createTrackedComponent(record!.component, currentProps));
           const next = (element: Element | null | undefined) => {
             if (!disposed) {
               if (
