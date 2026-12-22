@@ -1,5 +1,13 @@
 # @canvasengine/presets
 
+## 2.6.1
+
+### Patch Changes
+
+- 35fea6b: Include the MIT `LICENSE` file (copyright notice) in every published package.
+- Updated dependencies [35fea6b]
+  - @canvasengine/tiled@2.4.2
+
 ## 2.6.0
 
 ### Minor Changes
