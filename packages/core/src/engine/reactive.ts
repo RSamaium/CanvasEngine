@@ -1064,12 +1064,24 @@ export function createComponent(tag: string, props?: Props): Element {
     const childGroup = {
       order: resolvedOrder >= 0 ? resolvedOrder : childGroups.length,
       mounted: new Map<any, Element>(),
+      // Last list given by a flow, in display order
+      sources: null as any[] | null,
     };
     childGroups.push(childGroup);
 
     const getMountedIndex = (element?: Element): number | undefined => {
       const children = (parent.componentInstance as any)?.children;
       if (!element || !children) return;
+      if (element.tag === 'fragment') {
+        // Not displayed itself: it starts where its first displayed element is
+        for (const group of (element as any).__childGroups ?? []) {
+          for (const mounted of group.mounted.values()) {
+            const index = getMountedIndex(mounted);
+            if (index !== undefined) return index;
+          }
+        }
+        return;
+      }
       const index = children.indexOf(element.componentInstance);
       return index >= 0 ? index : undefined;
     };
@@ -1144,14 +1156,26 @@ export function createComponent(tag: string, props?: Props): Element {
         .slice()
         .sort((a, b) => a.order - b.order);
       for (const group of nestedGroups) {
-        for (const mounted of group.mounted.values()) {
+        for (const mounted of getOrderedMounted(group)) {
           collectMountedInstances(mounted, instances, childIndex, seen);
         }
       }
     };
 
-    const reorderMountedChildGroups = () => {
-      if (childGroups.length < 2) return;
+    /** Mounted elements of a group in display order, whatever the order they were mounted in. */
+    const getOrderedMounted = (group: typeof childGroup): Iterable<Element> => {
+      if (!group.sources) return group.mounted.values();
+      const ordered = new Set<Element>();
+      for (const source of group.sources) {
+        const mounted = group.mounted.get(source);
+        if (mounted) ordered.add(mounted);
+      }
+      for (const mounted of group.mounted.values()) ordered.add(mounted);
+      return ordered;
+    };
+
+    const reorderMountedChildGroups = (force: boolean) => {
+      if (childGroups.length < 2 && !force) return;
 
       const parentInstance = parent.componentInstance as any;
       const children = parentInstance?.children;
@@ -1168,7 +1192,7 @@ export function createComponent(tag: string, props?: Props): Element {
         .sort((a, b) => a.order - b.order);
 
       for (const group of orderedGroups) {
-        for (const mounted of group.mounted.values()) {
+        for (const mounted of getOrderedMounted(group)) {
           collectMountedInstances(mounted, orderedInstances, childIndex);
         }
       }
@@ -1190,13 +1214,27 @@ export function createComponent(tag: string, props?: Props): Element {
     // One reorder once a wave of mounts settled, not one per mounted element:
     // each reorder walks every child of the parent.
     let reorderScheduled = false;
-    const scheduleReorder = () => {
+    let reorderForced = false;
+    const scheduleOwnReorder = (force = false) => {
+      reorderForced ||= force;
       if (reorderScheduled) return;
       reorderScheduled = true;
       queueMicrotask(() => {
+        const forced = reorderForced;
         reorderScheduled = false;
-        reorderMountedChildGroups();
+        reorderForced = false;
+        reorderMountedChildGroups(forced);
       });
+    };
+    (parent as any).__scheduleReorder ??= scheduleOwnReorder;
+
+    // The elements of a flow nested in another flow (a hot component in a
+    // condition, for example) are children of the first real ancestor: only
+    // this ancestor knows their place among the other children.
+    const scheduleReorder = (force = false) => {
+      let owner: Element | null = parent;
+      while (owner?.tag === 'fragment') owner = owner.parent;
+      (owner as any)?.__scheduleReorder?.(force || owner !== parent);
     };
 
     const mountElementAtDeclaredOrder = (
@@ -1205,7 +1243,7 @@ export function createComponent(tag: string, props?: Props): Element {
       orderedSources: any[]
     ) => {
       const mountResult = onMount(parent, element, getInsertIndex(sourceIndex, orderedSources));
-      void Promise.resolve(mountResult).then(scheduleReorder);
+      void Promise.resolve(mountResult).then(() => scheduleReorder());
       return mountResult;
     };
 
@@ -1250,7 +1288,9 @@ export function createComponent(tag: string, props?: Props): Element {
       ) => {
         const mounted = mountedFlowElements.get(element);
         if (mounted) {
-          if (shouldReorder) {
+          if (shouldReorder && mounted.tag === 'fragment') {
+            scheduleReorder(true);
+          } else if (shouldReorder) {
             const insertIndex = getInsertIndex(sourceIndex, orderedSources);
             const parentInstance = mounted.parent?.componentInstance as any;
             const childInstance = mounted.componentInstance as any;
@@ -1305,6 +1345,8 @@ export function createComponent(tag: string, props?: Props): Element {
             const owner = createFragmentOwner();
             mountedFlowElements.set(component, owner);
             void createElement(owner, component);
+          } else if (shouldReorder) {
+            scheduleReorder(true);
           }
           return;
         }
@@ -1350,6 +1392,7 @@ export function createComponent(tag: string, props?: Props): Element {
               syncFlowElements(nextElements);
               return;
             }
+            childGroup.sources = components;
             indexNextMountedSources(components);
             try {
               components.forEach((component, index) => {
