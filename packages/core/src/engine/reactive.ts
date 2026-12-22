@@ -131,6 +131,14 @@ const hasSignal = (value: any): boolean =>
   (Array.isArray(value) && value.some(hasSignal)) ||
   (isObject(value) && !isElement(value) && Object.values(value).some(hasSignal));
 
+/** Tells if a prop is a function, or contains one, which was not given to the component (`inputs`). */
+const hasOwnFunction = (value: any, inputs: any[]): boolean => {
+  if (inputs.includes(value)) return false;
+  if (typeof value === "function") return true;
+  if (Array.isArray(value)) return value.some((item) => hasOwnFunction(item, inputs));
+  return isObject(value) && !isElement(value) && Object.values(value).some((item) => hasOwnFunction(item, inputs));
+};
+
 const hasDomAncestor = (element: Element | null): boolean => {
   let current = element;
   while (current) {
@@ -1563,6 +1571,7 @@ export function loop<T>(
         bindElementProps(target, propObservables);
       }
       target.componentInstance.onUpdate?.(target.props);
+      (target.componentInstance as any).setEventHandlers?.(target.props);
       Object.entries(target.directives).forEach(([name, directive]) => {
         if (name in target.props) {
           directive.onUpdate?.(target.props[name], target);
@@ -1585,16 +1594,23 @@ export function loop<T>(
       // Children written in the loop, between the tags of the component
       patchTrackedChildren(targetInputs.children, sourceInputs.children);
 
-      // Values without signal: they can only come from the props. A function is kept when it belongs to the component.
+      // Some components read their callbacks in the props when the event happens
+      Object.entries(sourceInputs).forEach(([key, value]) => {
+        if (typeof value === "function" && !isSignal(value)) targetInputs[key] = value;
+      });
+
+      // Values without signal: they can only come from the props. A function of the component (alone, or in an object such
+      // as `drag`) is left out: the one of the source writes in the state of the source.
       const inputs = Object.values(sourceInputs);
       const nextProps: Props = {};
       Object.entries(source.propObservables ?? {}).forEach(([key, value]) => {
         if (key === "children" || key === "context" || hasSignal(value)) return;
-        if (typeof value === "function" && !inputs.includes(value)) return;
+        if (hasOwnFunction(value, inputs)) return;
         nextProps[key] = value;
       });
       Object.assign(target.props, nextProps);
       target.componentInstance.onUpdate?.(nextProps);
+      (target.componentInstance as any).setEventHandlers?.(nextProps);
       Object.entries(target.directives).forEach(([name, directive]) => {
         if (name in nextProps) directive.onUpdate?.(nextProps[name], target);
       });

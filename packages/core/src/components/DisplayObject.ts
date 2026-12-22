@@ -141,6 +141,8 @@ export function DisplayObject(extendClass): any {
     disableLayout: boolean = false;
     // Store registered event listeners for cleanup
     #registeredEvents: Map<string, Function> = new Map();
+    /** The current handler of each event, as named in the props */
+    #eventHandlers: Map<string, any> = new Map();
     // Store computed layout box dimensions
     #computedLayoutBox: { width?: number; height?: number } | null = null;
     // Store reference to element for freeze checking
@@ -384,37 +386,42 @@ export function DisplayObject(extendClass): any {
       this.applyLayoutProps();
     }
 
+    /**
+     * Listens to the events given in `props`. Called again when a tracked loop item receives a new value: the handlers of
+     * the new item take the place of the old ones, and an event which is not in `props` keeps its handler.
+     */
+    setEventHandlers(props: Props) {
+      for (const event of EVENTS) {
+        if (!(event in props) || this.overrideProps.includes(event)) continue;
+        const isListening = this.#eventHandlers.has(event);
+        if (!isListening && !props[event]) continue;
+        this.#eventHandlers.set(event, props[event]);
+        if (isListening) continue;
+
+        // An explicit eventMode (e.g. "none" on a visual overlay) wins
+        if (props.eventMode === undefined) this.eventMode = "static";
+
+        const handler = (...args: any[]) => {
+          // A frozen element does not react
+          if (this.#element && isElementFrozen(this.#element)) {
+            return;
+          }
+          return this.#eventHandlers.get(event)?.(...args);
+        };
+
+        const eventName = event === 'click' ? 'pointertap' : event;
+        this.on(eventName, handler);
+        this.#registeredEvents.set(eventName, handler);
+      }
+    }
+
     onInit(props: Props) {
       // Ensure layout setter from @pixi/layout is used when available.
       if (Object.prototype.hasOwnProperty.call(this, "layout")) {
         delete (this as any).layout;
       }
       this._id = props.id;
-      for (let event of EVENTS) {
-        if (props[event] && !this.overrideProps.includes(event)) {
-          // An explicit eventMode (e.g. "none" on a visual overlay) wins
-          if (props.eventMode === undefined) this.eventMode = "static";
-          const originalEventHandler = props[event];
-          
-          // Wrap event handler to check freeze state
-          const wrappedHandler = (...args: any[]) => {
-            // Check if element is frozen before executing handler
-            if (this.#element && isElementFrozen(this.#element)) {
-              return;
-            }
-            return originalEventHandler(...args);
-          };
-          
-          // Store the wrapped event handler for cleanup
-          if (event === 'click') {
-            this.on('pointertap', wrappedHandler);
-            this.#registeredEvents.set('pointertap', wrappedHandler);
-          } else {
-            this.on(event, wrappedHandler);
-            this.#registeredEvents.set(event, wrappedHandler);
-          }
-        }
-      }
+      this.setEventHandlers(props);
       if (props.onBeforeDestroy || props['on-before-destroy']) {
         this.onBeforeDestroy = props.onBeforeDestroy || props['on-before-destroy'];
       }
