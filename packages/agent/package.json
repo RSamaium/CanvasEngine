@@ -1,6 +1,6 @@
 {
   "name": "@canvasengine/agent",
-  "version": "2.6.0",
+  "version": "2.7.0",
   "description": "Remote control for CanvasEngine games: lets an AI agent, a test or the console read the scene, play and move the time",
   "type": "module",
   "main": "dist/index.js",

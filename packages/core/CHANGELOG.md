@@ -1,5 +1,36 @@
 # canvasengine
 
+## 2.7.0
+
+### Minor Changes
+
+- 5165b1c: Add `@canvasengine/agent`, a remote control for CanvasEngine games. An AI agent (through MCP or WebMCP), a Vitest test or the console can read the scene, play with the keyboard and the pointer, and move the time frame by frame.
+
+  `canvasengine` exports `getMountedCanvases()` and `onCanvasMount()`, which give tools access to the canvases of a page.
+
+- 2fd04fb: - Enable component HMR on the Vite dev server: it was never active outside of this repository.
+  - Compute `deltaRatio` without truncation, so sprite animations keep their speed at every refresh rate.
+  - Report rejected `dependencies` with the component name, and add the `fallback` prop to show a component instead.
+  - Keep `mount()` and `tick()` calls made after creating a nested component, and warn when they are called outside of a component setup.
+- ca4e09f: Add `lazy()` to load the code of a component the first time it is shown, with `loading` and `fallback` components and `preload()`. A component created asynchronously in a condition is no longer shown when the condition changed while it was loading.
+
+### Patch Changes
+
+- 35fea6b: Include the MIT `LICENSE` file (copyright notice) in every published package.
+- 9ce702e: KeyboardControls: two direction keys held on two axes (such as up and left) no longer send nothing. Both directions apply, unless a control is bound to the diagonal (`bind: 'up_left'`), which then replaces them and repeats like a key. The other controls held (an action while moving) apply too.
+- 7375a6c: The events of a tracked item of `loop` (`@for ... track`) now give the new item when its value changes: `click={() => select(item)}` no longer calls `select` with the old value. This includes HTML events in a `DOMContainer` and the callbacks given to a `Button`.
+- 8c02742: A tracked item of `loop` (`@for ... track`) now redraws its content when its value changes: its children take the props of the new item, and its props follow the signals of the new item instead of the old one (a row whose text or style comes from the item, or from the item and another signal, no longer shows the old value). The components inside the item keep their own state and receive their new props, the computed ones included.
+- 9406e49: Keep the declared display order of a component that renders a condition, a loop, a hot or a lazy component when it is shown inside another condition or loop.
+- 3801d20: Read numeric props written as text (`<Rect x="10" width="20" />`) as numbers: `x="10"` placed the element at 100 and a shape with a text size was not drawn.
+- 5165b1c: Fix two values that did not follow their signals:
+
+  - a `Rect`, `Circle`, `Ellipse`, `Triangle` or `Graphics` outside a flex layout was drawn at its new size and stretched as well: a width going from 80 to 20 showed 5 pixels. Its `scale` is now left as it was given.
+  - a text that starts and ends with quotes, such as `` text={`Score ${score()}`} `` or `text={"(" + score() + ")"}`, was read only once.
+
+- e985066: Update `@signe/reactive` to 3.2.1.
+- 39c3090: Use elapsed time from both raw and reset-envelope scheduler ticks for sprite
+  animation playback, preserving speed when the rendering frame rate changes.
+
 ## 2.6.0
 
 ### Minor Changes
