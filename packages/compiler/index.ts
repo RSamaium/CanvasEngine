@@ -177,8 +177,9 @@ export interface CanvasEnginePluginOptions {
 export default function canvasengine(options: CanvasEnginePluginOptions = {}) {
   const filter = createFilter("**/*.ce");
   const parser = getTemplateParser();
+  // Internal: resolves the runtime from the sources of this repository
   const isDev = process.env.NODE_ENV === "dev";
-  const useHmr = isDev && options.hmr !== false;
+  let useHmr = isDev && options.hmr !== false;
 
   return {
     name: "vite-plugin-ce",
@@ -186,6 +187,13 @@ export default function canvasengine(options: CanvasEnginePluginOptions = {}) {
       if (command === "build") {
         applyCanvasEngineManualChunks(config);
       }
+    },
+    configResolved(config: any) {
+      useHmr =
+        options.hmr !== false &&
+        config.command === "serve" &&
+        !config.isProduction &&
+        config.server?.hmr !== false;
     },
     transform(code: string, id: string) {
       if (!filter(id)) return null;

@@ -80,6 +80,21 @@ describe("CanvasEngine Vite HMR option", () => {
       restoreNodeEnv(previousEnv);
     }
   });
+
+  test.each([
+    { name: "the dev server", config: { command: "serve", isProduction: false, server: {} }, hot: true },
+    { name: "a build", config: { command: "build", isProduction: true, server: {} }, hot: false },
+    { name: "a server without HMR", config: { command: "serve", isProduction: false, server: { hmr: false } }, hot: false },
+    { name: "hmr: false", options: { hmr: false }, config: { command: "serve", isProduction: false, server: {} }, hot: false },
+  ])("follows the resolved Vite config: $name", ({ options, config, hot }) => {
+    const plugin = canvasengine(options) as any;
+    plugin.configResolved(config);
+    const { code } = plugin.transform(source, id);
+
+    expect(code.includes("import.meta.hot.accept")).toBe(hot);
+    // The runtime stays the published package
+    expect(code).toContain("from 'canvasengine'");
+  });
 });
 
 describe("CanvasEngine Vite component macros", () => {

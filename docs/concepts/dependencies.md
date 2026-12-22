@@ -84,6 +84,41 @@ You can combine signals and promises:
 
 The component will mount only when both the signal becomes defined AND the promise resolves to a non-undefined value.
 
+## Handling Failures
+
+When a promise dependency is rejected, the component does not mount. Give a `fallback` component to show something instead. It receives the reason of the rejection in its `error` prop:
+
+```html
+<script>
+  import LoadError from './load-error.ce';
+
+  const level = fetch('/level.json').then((response) => response.json());
+</script>
+
+<Container dependencies={[level]} fallback={LoadError}>
+  <Text text="Level loaded!" />
+</Container>
+```
+
+`load-error.ce`:
+
+```html
+<script>
+  const { error } = defineProps();
+</script>
+
+<Text text={error().message} />
+```
+
+| Property | Type | Default | Description |
+| --- | --- | --- | --- |
+| `dependencies` | `any[]` | - | Signals, promises or values to wait for |
+| `fallback` | `ComponentFunction<{ error: any }>` | - | Component mounted when a dependency is rejected |
+
+::: warning
+Without a `fallback`, an error naming the component is thrown, with the original reason in its `cause`. A dependency that stays `undefined` is not a failure: the component keeps waiting and the `fallback` is not shown.
+:::
+
 ## Using with h() Function
 
 When using CanvasEngine without the compiler, you can pass dependencies using the `h()` function:

@@ -240,26 +240,29 @@ export async function checkDependencies(
   return values.every((v) => v !== undefined);
 }
 
-export function waitForDependencies(deps: any[]): Promise<void> {
-  return new Promise(async (resolve) => {
-    const ready = await checkDependencies(deps);
-    if (ready) {
-      resolve();
-      return;
-    }
+/**
+ * Resolves once every dependency is ready (not `undefined`).
+ *
+ * @param deps - Array of signals, promises, or direct values
+ * @returns A promise that rejects with the reason of the first rejected dependency
+ */
+export async function waitForDependencies(deps: any[]): Promise<void> {
+  if (await checkDependencies(deps)) return;
 
-    const signalDeps = deps.filter((dep) => isSignal(dep));
-    if (signalDeps.length === 0) {
-      return;
-    }
+  const signalDeps = deps.filter((dep) => isSignal(dep));
+  return new Promise((resolve, reject) => {
+    // Without a signal, nothing can become ready later
+    if (signalDeps.length === 0) return;
 
     const signalObservables = signalDeps.map((sig) => sig.observable);
     const subscription = combineLatest(signalObservables).subscribe(async () => {
-      const allReady = await checkDependencies(deps);
-      if (allReady) {
-        subscription.unsubscribe();
+      try {
+        if (!(await checkDependencies(deps))) return;
         resolve();
+      } catch (error) {
+        reject(error);
       }
+      subscription.unsubscribe();
     });
   });
 }
