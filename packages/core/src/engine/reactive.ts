@@ -1,3 +1,4 @@
+import { patchDefinePropsSignals, withReplaceableProps } from "./prop-links";
 import { ArrayChange, ObjectChange, Signal, WritableArraySignal, WritableObjectSignal, isComputed, isSignal, signal, computed } from "@signe/reactive";
 import { isAnimatedSignal, AnimatedSignal } from "./animation";
 import {
@@ -72,7 +73,9 @@ export interface LoopOptions<T> {
 const components: { [key: string]: any } = {};
 const HOT_COMPONENT_PROPS = "__canvasEngineHotProps";
 const HOT_COMPONENT_UPDATE_PROPS = "__canvasEngineUpdateHotProps";
-const DEFINE_PROPS_SIGNALS = "__canvasEngineDefinePropsSignals";
+/** Set by `h` on an element: the props given to its component, and how many component functions made it. */
+const COMPONENT_PROPS = "__canvasEngineComponentProps";
+const COMPONENT_LEVELS = "__canvasEngineComponentLevels";
 
 export const isElement = (value: any): value is Element => {
   return (
@@ -122,23 +125,11 @@ const DOM_UNSUPPORTED_TAGS = new Set([
   "FocusContainer",
 ]);
 
-const readSignalValue = (value: any) => isSignal(value) ? value() : value;
-
-const patchDefinePropsSignals = (target: Element, source: Element) => {
-  const targetSignals = (target as any)[DEFINE_PROPS_SIGNALS];
-  const sourceSignals = (source as any)[DEFINE_PROPS_SIGNALS];
-
-  if (!targetSignals || !sourceSignals) {
-    return;
-  }
-
-  Object.entries(sourceSignals as Record<string, any>).forEach(([key, sourceSignal]) => {
-    const targetSignal = targetSignals[key];
-    if (targetSignal && typeof targetSignal.set === "function") {
-      targetSignal.set(readSignalValue(sourceSignal));
-    }
-  });
-};
+/** Tells if a prop is a signal, or an object or a list which contains one. */
+const hasSignal = (value: any): boolean =>
+  isSignal(value) ||
+  (Array.isArray(value) && value.some(hasSignal)) ||
+  (isObject(value) && !isElement(value) && Object.values(value).some(hasSignal));
 
 const hasDomAncestor = (element: Element | null): boolean => {
   let current = element;
@@ -1485,6 +1476,10 @@ export function loop<T>(
     // Callbacks declaring an index parameter must re-render when the index moves
     const usesIndex = createElementFn.length >= 2;
     let isFirstSubscription = true;
+    // A tracked item stays mounted when its value changes: its components then receive new props
+    const createItem = options.track
+      ? (item: T, index: number | string) => withReplaceableProps(() => createElementFn(item, index))
+      : createElementFn;
     const getTrackKey = (item: T, index: number | string) =>
       options.track ? options.track(item, index) : index;
 
@@ -1512,35 +1507,18 @@ export function loop<T>(
     const isArraySignal = (signal: any): signal is WritableArraySignal<T[]> =>
       Array.isArray(signal());
 
-    const updateTrackedHotChildren = (targetChildren: any, sourceChildren: any) => {
-      const targetList = Array.isArray(targetChildren) ? targetChildren : [targetChildren];
-      const sourceList = Array.isArray(sourceChildren) ? sourceChildren : [sourceChildren];
-      let updated = false;
-
-      targetList.forEach((targetChild, index) => {
-        const sourceChild = sourceList[index];
-        const updateProps = targetChild?.[HOT_COMPONENT_UPDATE_PROPS];
-        const nextProps = sourceChild?.[HOT_COMPONENT_PROPS];
-
-        if (typeof updateProps === "function" && nextProps !== undefined) {
-          updateProps(nextProps);
-          updated = true;
-        }
-      });
-
-      return updated;
-    };
-
     /**
      * Gives a tracked element, already drawn, the value of its new item: its props follow the signals of the new item (the old
      * subscriptions read the old item), and its children, when they have the same shape, take the props of the new children.
      */
     const patchTrackedElement = (target: Element, source: Element) => {
-      const nextProps = { ...source.props };
-      const updatedHotChildren = updateTrackedHotChildren(target.props.children, source.props.children);
-      if (!updatedHotChildren) {
-        patchTrackedChildren(target.props.children, source.props.children);
+      if ((source as any)[COMPONENT_LEVELS] > 1) {
+        patchTrackedComponent(target, source);
+        disposeUnmountedTree(source);
+        return;
       }
+      const nextProps = { ...source.props };
+      patchTrackedChildren(target.props.children, source.props.children);
 
       patchDefinePropsSignals(target, source);
 
@@ -1553,6 +1531,8 @@ export function loop<T>(
 
       target.propSubscriptions?.forEach((sub) => sub.unsubscribe());
       target.propSubscriptions = [];
+      // Updates kept while the element is frozen come from the old item
+      target.pendingUpdates = undefined;
       target.props = nextProps;
       target.propObservables = source.propObservables;
       if (source.propObservables) {
@@ -1572,17 +1552,51 @@ export function loop<T>(
       disposeUnmountedTree(source);
     };
 
-    /** Patches the children of a tracked element one by one when the new tree has the same children (same count, same tags). */
+    /**
+     * A component has a state of its own (its signals, read by its content and written by its events), and the source has
+     * another one: the target keeps its content as it is, and only receives the new values given to the component.
+     */
+    const patchTrackedComponent = (target: Element, source: Element) => {
+      const sourceInputs = (source as any)[COMPONENT_PROPS] ?? {};
+      const targetInputs = (target as any)[COMPONENT_PROPS] ?? {};
+      patchDefinePropsSignals(target, source);
+      // Children written in the loop, between the tags of the component
+      patchTrackedChildren(targetInputs.children, sourceInputs.children);
+
+      // Values without signal: they can only come from the props. A function is kept when it belongs to the component.
+      const inputs = Object.values(sourceInputs);
+      const nextProps: Props = {};
+      Object.entries(source.propObservables ?? {}).forEach(([key, value]) => {
+        if (key === "children" || key === "context" || hasSignal(value)) return;
+        if (typeof value === "function" && !inputs.includes(value)) return;
+        nextProps[key] = value;
+      });
+      Object.assign(target.props, nextProps);
+      target.componentInstance.onUpdate?.(nextProps);
+      Object.entries(target.directives).forEach(([name, directive]) => {
+        if (name in nextProps) directive.onUpdate?.(nextProps[name], target);
+      });
+    };
+
+    /**
+     * Patches the children of a tracked element one by one when both trees have the same number of children. A child which
+     * is not the same component, or which is a flow (`cond`, `loop`), stays as it is.
+     */
     const patchTrackedChildren = (targetChildren: any, sourceChildren: any) => {
       if (!targetChildren || !sourceChildren) return;
       const targetList = Array.isArray(targetChildren) ? targetChildren : [targetChildren];
       const sourceList = Array.isArray(sourceChildren) ? sourceChildren : [sourceChildren];
       if (targetList.length !== sourceList.length) return;
-      const sameShape = targetList.every(
-        (child, index) => isElement(child) && isElement(sourceList[index]) && child.tag === sourceList[index].tag
-      );
-      if (!sameShape) return;
-      targetList.forEach((child, index) => patchTrackedElement(child, sourceList[index]));
+      targetList.forEach((child, index) => {
+        const sourceChild = sourceList[index];
+        const updateHotProps = child?.[HOT_COMPONENT_UPDATE_PROPS];
+        const hotProps = sourceChild?.[HOT_COMPONENT_PROPS];
+        if (typeof updateHotProps === "function" && hotProps !== undefined) {
+          updateHotProps(hotProps);
+        } else if (isElement(child) && isElement(sourceChild) && child.tag === sourceChild.tag) {
+          patchTrackedElement(child, sourceChild);
+        }
+      });
     };
 
     const trackElement = (element: Element, key: string | number, item: T, index: number | string) => {
@@ -1596,7 +1610,7 @@ export function loop<T>(
     };
 
     const createItemElement = (item: T, index: number | string): Element | null => {
-      const element = ensureElement(createElementFn(item, index));
+      const element = ensureElement(createItem(item, index));
       if (element) {
         trackElement(element, getTrackKey(item, index), item, index);
       }
@@ -1615,7 +1629,7 @@ export function loop<T>(
         && (!usesIndex || previous.index === index);
 
       if (!unchanged) {
-        const nextElement = ensureElement(createElementFn(item, index));
+        const nextElement = ensureElement(createItem(item, index));
         if (nextElement) {
           patchTrackedElement(existing, nextElement);
         }
@@ -1779,7 +1793,7 @@ export function loop<T>(
             const items = (itemsSubject as WritableObjectSignal<T>)();
             if (items) {
               Object.entries(items).forEach(([key, value]) => {
-                const element = ensureElement(createElementFn(value as T, key));
+                const element = ensureElement(createItem(value as T, key));
                 if (element) {
                   elements.push(element);
                   elementMap.set(key, element);
@@ -1800,7 +1814,7 @@ export function loop<T>(
             const items = (itemsSubject as WritableObjectSignal<T>)();
             if (items) {
               Object.entries(items).forEach(([key, value]) => {
-                const element = ensureElement(createElementFn(value as T, key));
+                const element = ensureElement(createItem(value as T, key));
                 if (element) {
                   elements.push(element);
                   elementMap.set(key, element);
@@ -1808,7 +1822,7 @@ export function loop<T>(
               });
             }
           } else if (change.type === 'add' && change.key && change.value !== undefined) {
-            const element = ensureElement(createElementFn(change.value as T, key));
+            const element = ensureElement(createItem(change.value as T, key));
             if (element) {
               elements.push(element);
               elementMap.set(key, element);
@@ -1825,7 +1839,7 @@ export function loop<T>(
             if (index !== -1) {
               const oldElement = elements[index];
               destroyElement(oldElement)
-              const newElement = ensureElement(createElementFn(change.value as T, key));
+              const newElement = ensureElement(createItem(change.value as T, key));
               if (newElement) {
                 elements[index] = newElement;
                 elementMap.set(key, newElement);
