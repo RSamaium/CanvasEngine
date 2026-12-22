@@ -514,3 +514,23 @@ describe('Sprite Component', () => {
         })
     })
 })
+
+test.each([
+    { deltaTime: 1000 / 30, deltaRatio: 2 },
+    { type: 'reset' as const, value: { deltaTime: 1000 / 30, deltaRatio: 2 } }
+])('sprite animation uses elapsed time for raw and reset signal ticks', (tick) => {
+    const sprite = createAnimatedHitboxSprite({ w: 32, h: 32 });
+    (sprite as any).currentAnimation.sprites = [
+        { time: 0, frameX: 0, frameY: 0 },
+        { time: 6 }
+    ];
+    sprite.update(tick);
+    sprite.update(tick);
+    sprite.update(tick);
+    expect((sprite as any).time).toBeCloseTo(6);
+    expect((sprite as any).frameIndex).toBe(1);
+    const finished = vi.fn();
+    sprite.onFinish = finished;
+    sprite.update(tick);
+    expect(finished).toHaveBeenCalledOnce();
+});
