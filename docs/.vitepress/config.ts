@@ -53,6 +53,10 @@ const guideMenu = [
         link: "/concepts/dynamic-components",
       },
       {
+        text: "Lazy Loading",
+        link: "/concepts/lazy-loading",
+      },
+      {
         text: "Primitive Animation",
         link: "/concepts/animation",
       },
@@ -223,6 +227,28 @@ const guideMenu = [
     ],
   },
   {
+    text: "AI Agent",
+    collapsed: false,
+    items: [
+      {
+        text: "Overview",
+        link: "/agent/",
+      },
+      {
+        text: "MCP Server",
+        link: "/agent/mcp",
+      },
+      {
+        text: "Tests",
+        link: "/agent/testing",
+      },
+      {
+        text: "In the Page",
+        link: "/agent/browser",
+      },
+    ],
+  },
+  {
     text: "API",
     collapsed: false,
     items: [
@@ -237,6 +263,10 @@ const guideMenu = [
       {
         text: "Testing",
         link: "/api/testing",
+      },
+      {
+        text: "Mounted Canvases",
+        link: "/api/devtools",
       },
       {
         text: "Use without Compiler",
@@ -276,6 +306,7 @@ export default defineConfig({
       "/presets/": guideMenu,
       "/3d/": guideMenu,
       "/api/": guideMenu,
+      "/agent/": guideMenu,
     },
   },
   vite: {

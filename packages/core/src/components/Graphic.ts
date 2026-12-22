@@ -4,7 +4,7 @@ import { createComponent, Element, registerComponent } from "../engine/reactive"
 import { ComponentInstance, DisplayObject } from "./DisplayObject";
 import { DisplayObjectProps } from "./types/DisplayObject";
 import { SignalOrPrimitive } from "./types";
-import { isPercent } from "../utils/functions";
+import { isPercent, toNumeric } from "../utils/functions";
 import { setObservablePoint } from "../engine/utils";
 
 interface GraphicsProps extends DisplayObjectProps {
@@ -143,14 +143,16 @@ class CanvasGraphics extends DisplayObject(PixiGraphics) {
         // draw function reads (a color signal, for example), so a static
         // shape subscribes to nothing. Each tracked signal costs several
         // RxJS subscriptions, created on mount and released on destroy.
-        const [w, h, a] = untracked(() => [width.get(), height.get(), anchor.get()]);
+        const [rawWidth, rawHeight, a] = untracked(() => [width.get(), height.get(), anchor.get()]);
+        const w = toNumeric(rawWidth);
+        const h = toNumeric(rawHeight);
         if (typeof w == 'string' || typeof h == 'string') {
           return
         }
         if (this.destroyed || !this.parent) {
           return
         }
-        this.#drawnSize = { width: w, height: h, anchor: a };
+        this.#drawnSize = { width: rawWidth, height: rawHeight, anchor: a };
         this.clear();
         props.draw?.(this, w as number, h as number, a);
         const bounds = this.getLocalBounds();
@@ -182,7 +184,7 @@ class CanvasGraphics extends DisplayObject(PixiGraphics) {
           draw();
           return;
         }
-        const [w, h] = untracked(() => [width.get(), height.get()]);
+        const [w, h] = untracked(() => [toNumeric(width.get()), toNumeric(height.get())]);
         if (typeof w == 'string' || typeof h == 'string' || this.destroyed || !this.parent) {
           return;
         }
@@ -204,6 +206,33 @@ class CanvasGraphics extends DisplayObject(PixiGraphics) {
       }
       this.#redrawIfSizeChanged();
     });
+  }
+
+  /**
+   * Whether the draw function receives the size. Such a shape is drawn again
+   * at its new size, while the others can only be stretched.
+   */
+  get #drawsItsSize(): boolean {
+    return this.fullProps?.draw?.length > 1;
+  }
+
+  /**
+   * Outside a layout, the width of a Pixi object is a scale of its content.
+   * Applied to a shape that is also drawn at that width, it would count twice.
+   */
+  setWidth(width: any) {
+    if (this.#isFree && this.#drawsItsSize) this.setDisplaySize(toNumeric(width) as any, undefined);
+    else super.setWidth(width);
+  }
+
+  setHeight(height: any) {
+    if (this.#isFree && this.#drawsItsSize) this.setDisplaySize(undefined, toNumeric(height) as any);
+    else super.setHeight(height);
+  }
+
+  /** No layout gives its size to this shape. */
+  get #isFree(): boolean {
+    return !this.parentIsFlex && !this.layout;
   }
 
   /**
@@ -293,7 +322,7 @@ export function Rect(props: RectProps) {
   return Graphics({
     draw: (g, width, height, anchor) => {
       const { x, y } = graphicsAnchor(anchor, width, height);
-      const radius = propValue(borderRadius);
+      const radius = toNumeric(propValue(borderRadius));
       if (radius) {
         g.roundRect(x, y, width, height, radius);
       } else {
@@ -315,7 +344,7 @@ export function Circle(props: CircleProps) {
     draw: (g, width, height, anchor) => {
       const { x, y } = graphicsAnchor(anchor, width, height);
       if (width == height || height == 0) {
-        g.circle(x, y, propValue(radius) || width);
+        g.circle(x, y, toNumeric(propValue(radius)) || width);
       } else {
         g.ellipse(x, y, width, height);
       }

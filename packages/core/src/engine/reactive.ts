@@ -21,6 +21,7 @@ import {
 import { ComponentInstance } from "../components/DisplayObject";
 import { Directive, applyDirective } from "./directive";
 import { isObject, isPromise, set } from "./utils";
+import { toNumeric } from "../utils/functions";
 
 export interface Props {
   [key: string]: any;
@@ -240,26 +241,29 @@ export async function checkDependencies(
   return values.every((v) => v !== undefined);
 }
 
-export function waitForDependencies(deps: any[]): Promise<void> {
-  return new Promise(async (resolve) => {
-    const ready = await checkDependencies(deps);
-    if (ready) {
-      resolve();
-      return;
-    }
+/**
+ * Resolves once every dependency is ready (not `undefined`).
+ *
+ * @param deps - Array of signals, promises, or direct values
+ * @returns A promise that rejects with the reason of the first rejected dependency
+ */
+export async function waitForDependencies(deps: any[]): Promise<void> {
+  if (await checkDependencies(deps)) return;
 
-    const signalDeps = deps.filter((dep) => isSignal(dep));
-    if (signalDeps.length === 0) {
-      return;
-    }
+  const signalDeps = deps.filter((dep) => isSignal(dep));
+  return new Promise((resolve, reject) => {
+    // Without a signal, nothing can become ready later
+    if (signalDeps.length === 0) return;
 
     const signalObservables = signalDeps.map((sig) => sig.observable);
     const subscription = combineLatest(signalObservables).subscribe(async () => {
-      const allReady = await checkDependencies(deps);
-      if (allReady) {
-        subscription.unsubscribe();
+      try {
+        if (!(await checkDependencies(deps))) return;
         resolve();
+      } catch (error) {
+        reject(error);
       }
+      subscription.unsubscribe();
     });
   });
 }
@@ -696,6 +700,27 @@ export function destroyElement(element: Element | Element[]) {
   teardownTree(element);
 }
 
+/** Props that hold a number: a template attribute (`x="10"`) gives them as text. */
+const NUMERIC_PROPS = [
+  "x", "y", "width", "height", "minWidth", "minHeight", "maxWidth", "maxHeight",
+  "scale", "anchor", "pivot", "skew", "rotation", "angle", "alpha", "zIndex",
+  "radius", "borderRadius", "worldWidth", "worldHeight", "screenWidth", "screenHeight",
+];
+
+/** Converts numeric strings to numbers, on a copy when there is something to convert. */
+function normalizeNumericProps(props: Props): Props {
+  let normalized = props;
+  for (const key of NUMERIC_PROPS) {
+    const value = props[key];
+    if (typeof value !== "string") continue;
+    const numeric = toNumeric(value);
+    if (numeric === value) continue;
+    if (normalized === props) normalized = { ...props };
+    normalized[key] = numeric;
+  }
+  return normalized;
+}
+
 /**
  * Puts the props of an element in `element.props` and follows each signal among them: when it changes, the new value goes to
  * `element.props` and to the component (`onUpdate`). Used when the element is created, and again when a tracked item of a loop
@@ -842,6 +867,8 @@ export function createComponent(tag: string, props?: Props): Element {
   if (!components[tag]) {
     throw new Error(`Component ${tag} is not registered`);
   }
+  // The attributes of an HTML element stay as they are written
+  if (props && tag !== "DOMElement") props = normalizeNumericProps(props);
   const instance = new components[tag]();
   const element: Element = {
     tag,
@@ -1055,6 +1082,11 @@ export function createComponent(tag: string, props?: Props): Element {
   async function createElement(parent: Element, child: Element | Observable<any> | Promise<Element>, childOrder?: number) {
     if (isPromise(child)) {
       child = await child;
+      // The parent was destroyed meanwhile
+      if (isTearingDown(parent)) {
+        destroyElement(child as Element);
+        return;
+      }
     }
 
     const childGroups = ((parent as any).__childGroups ??= []);
@@ -1064,12 +1096,24 @@ export function createComponent(tag: string, props?: Props): Element {
     const childGroup = {
       order: resolvedOrder >= 0 ? resolvedOrder : childGroups.length,
       mounted: new Map<any, Element>(),
+      // Last list given by a flow, in display order
+      sources: null as any[] | null,
     };
     childGroups.push(childGroup);
 
     const getMountedIndex = (element?: Element): number | undefined => {
       const children = (parent.componentInstance as any)?.children;
       if (!element || !children) return;
+      if (element.tag === 'fragment') {
+        // Not displayed itself: it starts where its first displayed element is
+        for (const group of (element as any).__childGroups ?? []) {
+          for (const mounted of group.mounted.values()) {
+            const index = getMountedIndex(mounted);
+            if (index !== undefined) return index;
+          }
+        }
+        return;
+      }
       const index = children.indexOf(element.componentInstance);
       return index >= 0 ? index : undefined;
     };
@@ -1144,14 +1188,26 @@ export function createComponent(tag: string, props?: Props): Element {
         .slice()
         .sort((a, b) => a.order - b.order);
       for (const group of nestedGroups) {
-        for (const mounted of group.mounted.values()) {
+        for (const mounted of getOrderedMounted(group)) {
           collectMountedInstances(mounted, instances, childIndex, seen);
         }
       }
     };
 
-    const reorderMountedChildGroups = () => {
-      if (childGroups.length < 2) return;
+    /** Mounted elements of a group in display order, whatever the order they were mounted in. */
+    const getOrderedMounted = (group: typeof childGroup): Iterable<Element> => {
+      if (!group.sources) return group.mounted.values();
+      const ordered = new Set<Element>();
+      for (const source of group.sources) {
+        const mounted = group.mounted.get(source);
+        if (mounted) ordered.add(mounted);
+      }
+      for (const mounted of group.mounted.values()) ordered.add(mounted);
+      return ordered;
+    };
+
+    const reorderMountedChildGroups = (force: boolean) => {
+      if (childGroups.length < 2 && !force) return;
 
       const parentInstance = parent.componentInstance as any;
       const children = parentInstance?.children;
@@ -1168,7 +1224,7 @@ export function createComponent(tag: string, props?: Props): Element {
         .sort((a, b) => a.order - b.order);
 
       for (const group of orderedGroups) {
-        for (const mounted of group.mounted.values()) {
+        for (const mounted of getOrderedMounted(group)) {
           collectMountedInstances(mounted, orderedInstances, childIndex);
         }
       }
@@ -1190,13 +1246,27 @@ export function createComponent(tag: string, props?: Props): Element {
     // One reorder once a wave of mounts settled, not one per mounted element:
     // each reorder walks every child of the parent.
     let reorderScheduled = false;
-    const scheduleReorder = () => {
+    let reorderForced = false;
+    const scheduleOwnReorder = (force = false) => {
+      reorderForced ||= force;
       if (reorderScheduled) return;
       reorderScheduled = true;
       queueMicrotask(() => {
+        const forced = reorderForced;
         reorderScheduled = false;
-        reorderMountedChildGroups();
+        reorderForced = false;
+        reorderMountedChildGroups(forced);
       });
+    };
+    (parent as any).__scheduleReorder ??= scheduleOwnReorder;
+
+    // The elements of a flow nested in another flow (a hot component in a
+    // condition, for example) are children of the first real ancestor: only
+    // this ancestor knows their place among the other children.
+    const scheduleReorder = (force = false) => {
+      let owner: Element | null = parent;
+      while (owner?.tag === 'fragment') owner = owner.parent;
+      (owner as any)?.__scheduleReorder?.(force || owner !== parent);
     };
 
     const mountElementAtDeclaredOrder = (
@@ -1205,7 +1275,7 @@ export function createComponent(tag: string, props?: Props): Element {
       orderedSources: any[]
     ) => {
       const mountResult = onMount(parent, element, getInsertIndex(sourceIndex, orderedSources));
-      void Promise.resolve(mountResult).then(scheduleReorder);
+      void Promise.resolve(mountResult).then(() => scheduleReorder());
       return mountResult;
     };
 
@@ -1250,7 +1320,9 @@ export function createComponent(tag: string, props?: Props): Element {
       ) => {
         const mounted = mountedFlowElements.get(element);
         if (mounted) {
-          if (shouldReorder) {
+          if (shouldReorder && mounted.tag === 'fragment') {
+            scheduleReorder(true);
+          } else if (shouldReorder) {
             const insertIndex = getInsertIndex(sourceIndex, orderedSources);
             const parentInstance = mounted.parent?.componentInstance as any;
             const childInstance = mounted.componentInstance as any;
@@ -1305,6 +1377,8 @@ export function createComponent(tag: string, props?: Props): Element {
             const owner = createFragmentOwner();
             mountedFlowElements.set(component, owner);
             void createElement(owner, component);
+          } else if (shouldReorder) {
+            scheduleReorder(true);
           }
           return;
         }
@@ -1350,6 +1424,7 @@ export function createComponent(tag: string, props?: Props): Element {
               syncFlowElements(nextElements);
               return;
             }
+            childGroup.sources = components;
             indexNextMountedSources(components);
             try {
               components.forEach((component, index) => {
@@ -1881,6 +1956,30 @@ export function cond(
   return new Observable<{ elements: Element[], type?: "init" | "remove" }>(subscriber => {
     const subscriptions: Subscription[] = [];
 
+    // Identifies the branch being shown: an element created asynchronously is
+    // dropped when the branch changed before it was ready.
+    let currentRenderId = 0;
+
+    const show = (element: Element) => {
+      currentElement = element;
+      subscriber.next({
+        type: "init",
+        elements: [element],
+      });
+    };
+
+    const render = (elementFn: () => Element | Promise<Element>, renderId: number) => {
+      const created = elementFn();
+      if (!isPromise(created)) {
+        show(created as Element);
+        return;
+      }
+      from(created as Promise<Element>).subscribe((element) => {
+        if (renderId === currentRenderId) show(element);
+        else destroyElement(element);
+      });
+    };
+
     const evaluateConditions = () => {
       // Find the first matching condition
       let matchingIndex = -1;
@@ -1908,42 +2007,12 @@ export function cond(
 
         currentConditionIndex = newConditionIndex;
 
+        const renderId = ++currentRenderId;
+
         if (shouldUseElse) {
-          // Render else element
-          let _el = elseElementFn!();
-          if (isPromise(_el)) {
-            from(_el as Promise<Element>).subscribe(el => {
-              currentElement = el;
-              subscriber.next({
-                type: "init",
-                elements: [el],
-              });
-            });
-          } else {
-            currentElement = _el as Element;
-            subscriber.next({
-              type: "init",
-              elements: [currentElement],
-            });
-          }
+          render(elseElementFn!, renderId);
         } else if (matchingIndex >= 0) {
-          // Render matching condition element
-          let _el = allConditions[matchingIndex].elementFn();
-          if (isPromise(_el)) {
-            from(_el as Promise<Element>).subscribe(el => {
-              currentElement = el;
-              subscriber.next({
-                type: "init",
-                elements: [el],
-              });
-            });
-          } else {
-            currentElement = _el as Element;
-            subscriber.next({
-              type: "init",
-              elements: [currentElement],
-            });
-          }
+          render(allConditions[matchingIndex].elementFn, renderId);
         } else {
           // No matching condition and no else
           subscriber.next({
@@ -1968,6 +2037,7 @@ export function cond(
 
     // Return cleanup function
     return () => {
+      currentRenderId++;
       subscriptions.forEach(sub => sub.unsubscribe());
       if (currentElement) {
         destroyElement(currentElement);

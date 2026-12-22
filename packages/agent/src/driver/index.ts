@@ -1,0 +1,370 @@
+import { enableExpose } from "../expose";
+import { Actor, type Point, type Target } from "./act";
+import { describeChanges, takeSnapshot } from "./changes";
+import { Clock } from "./clock";
+import { Inspector, type NodeDetails } from "./inspect";
+import { Logs, type LogEntry } from "./logs";
+import { captureCanvas } from "./screenshot";
+import { isSignal, toPlain } from "./values";
+
+export type { Point, Target } from "./act";
+export type { Box, NodeDetails, NodeInfo } from "./inspect";
+export type { LogEntry } from "./logs";
+
+const REGISTRY_KEY = Symbol.for("canvasengine.canvases");
+const MAX_FRAMES = 36_000;
+
+/** What happened in the game during a call. */
+export interface ActionResult {
+  /** Frames played since the page was loaded. */
+  frame: number;
+  /** One line per element or state that is not the same as before the call. */
+  changed: string[];
+  /** Element that received the pointer, or `null` when nothing did. */
+  hit?: string | null;
+  /** What makes the action suspicious, for example an element that covers the target. */
+  warning?: string;
+}
+
+export interface DriverOptions {
+  /** Freezes the time as soon as a canvas is mounted, before its first frame. Default: false. */
+  paused?: boolean;
+}
+
+/** Where a press or a click happens, and how long it lasts. */
+export interface PressOptions {
+  /** Frames the key or the button stays down. Default: 3. */
+  frames?: number;
+}
+
+/**
+ * The remote control of a CanvasEngine page: it reads the scene, plays like a
+ * user, and moves the time. Create it before the canvas: only what is
+ * scheduled afterwards can be paused.
+ *
+ * @example
+ * ```ts
+ * const driver = createDriver()
+ * await bootstrapCanvas(root, App)
+ *
+ * driver.pause()
+ * await driver.press("right", { frames: 30 })
+ * driver.get("#hero").x
+ * ```
+ */
+export class Driver {
+  private clock = new Clock();
+  private logs = new Logs();
+  private inspector = new Inspector(() => this.app);
+  private actor = new Actor(() => this.app, this.inspector);
+  private state = enableExpose();
+  private loading = 0;
+
+  constructor({ paused = false }: DriverOptions = {}) {
+    this.clock.install();
+    this.logs.install();
+    this.trackFetch();
+    if (paused) this.registry.listeners.add(() => this.clock.pause());
+  }
+
+  /** The Pixi application of the last mounted canvas. */
+  get app(): any {
+    const canvas = [...this.registry.canvases].pop();
+    if (!canvas) throw new Error("No CanvasEngine canvas is mounted on the page.");
+    return canvas.app;
+  }
+
+  get hasCanvas(): boolean {
+    return this.registry.canvases.size > 0;
+  }
+
+  get paused(): boolean {
+    return this.clock.paused;
+  }
+
+  pause() {
+    this.clock.pause();
+  }
+
+  resume() {
+    this.clock.resume();
+  }
+
+  /** The scene as text, one line per element. */
+  outline(maxNodes = 200): string {
+    return this.inspector.outline(maxNodes);
+  }
+
+  /** Everything known of one element, its props included. */
+  get(selector: string): NodeDetails {
+    return this.inspector.details(this.inspector.findOne(selector));
+  }
+
+  /** Every element that matches, or an empty list. */
+  getAll(selector: string): NodeDetails[] {
+    return this.inspector.find(selector).map((node) => this.inspector.details(node));
+  }
+
+  /** Impossible values in the scene, such as a position that is not a number. */
+  problems(): string[] {
+    return this.inspector.problems();
+  }
+
+  /** Pauses the time and plays this number of frames, 60 per second. */
+  async step(frames = 1): Promise<ActionResult> {
+    if (!Number.isInteger(frames) || frames < 1 || frames > MAX_FRAMES) {
+      throw new Error(`frames must be a whole number from 1 to ${MAX_FRAMES}.`);
+    }
+    this.clock.pause();
+    return this.observe(() => this.play(frames));
+  }
+
+  /** Holds a key for some frames, then releases it. */
+  press(key: string, { frames = 3 }: PressOptions = {}): Promise<ActionResult> {
+    return this.observe(async () => {
+      this.actor.key(key, "keydown");
+      await this.wait(frames);
+      this.actor.key(key, "keyup");
+      await this.wait(1);
+    });
+  }
+
+  /** Holds a key until `keyUp`, to combine it with other actions. */
+  keyDown(key: string): Promise<ActionResult> {
+    return this.observe(() => this.actor.key(key, "keydown"));
+  }
+
+  keyUp(key: string): Promise<ActionResult> {
+    return this.observe(() => this.actor.key(key, "keyup"));
+  }
+
+  /** Writes in an HTML field: the target, or the focused one. */
+  type(text: string, target?: string): Promise<ActionResult> {
+    return this.observe(async () => {
+      this.actor.type(text, target);
+      await this.wait(1);
+    });
+  }
+
+  click(target: Target, { frames = 3 }: PressOptions = {}): Promise<ActionResult> {
+    return this.pointed(target, async (point) => {
+      this.actor.down(point);
+      await this.wait(frames);
+      this.actor.up(point);
+      await this.wait(1);
+    });
+  }
+
+  hover(target: Target): Promise<ActionResult> {
+    return this.pointed(target, async (point) => {
+      this.actor.move(point);
+      await this.wait(1);
+    });
+  }
+
+  /** Takes the target and drops it on another one, moving a little on each frame. */
+  drag(target: Target, to: Target, { frames = 10 }: PressOptions = {}): Promise<ActionResult> {
+    const end = this.actor.point(to);
+    return this.pointed(target, async (start) => {
+      this.actor.down(start);
+      await this.wait(1);
+      for (let index = 1; index <= frames; index++) {
+        const progress = index / frames;
+        this.actor.move({
+          x: start.x + (end.x - start.x) * progress,
+          y: start.y + (end.y - start.y) * progress,
+        }, true);
+        await this.wait(1);
+      }
+      this.actor.up(end);
+      await this.wait(1);
+    });
+  }
+
+  wheel(target: Target, deltaY: number): Promise<ActionResult> {
+    return this.pointed(target, async (point) => {
+      this.actor.wheel(point, deltaY);
+      await this.wait(1);
+    });
+  }
+
+  /** Reads what the game shares with `expose()`. */
+  getState(): Record<string, any> {
+    return Object.fromEntries(
+      Object.entries(this.state).map(([name, value]) => {
+        try {
+          return [name, toPlain(typeof value === "function" && !isSignal(value) ? value() : value) ?? null];
+        } catch (error) {
+          return [name, `[Error: ${(error as Error).message}]`];
+        }
+      }),
+    );
+  }
+
+  /** Changes signals shared with `expose()`, to reach a situation without playing up to it. */
+  setState(values: Record<string, any>): Promise<ActionResult> {
+    for (const name of Object.keys(values)) {
+      if (!(name in this.state)) {
+        const names = Object.keys(this.state).join(", ") || "none";
+        throw new Error(`The game does not expose "${name}". Exposed: ${names}.`);
+      }
+      if (typeof this.state[name]?.set !== "function") {
+        throw new Error(`"${name}" cannot be changed: it is not a writable signal.`);
+      }
+    }
+    return this.change(() => Object.entries(values).forEach(([name, value]) => this.state[name].set(value)));
+  }
+
+  /** Runs a function that changes the game, plays a frame, and tells what it did. */
+  change(action: () => void): Promise<ActionResult> {
+    return this.observe(async () => {
+      action();
+      await this.wait(1);
+    });
+  }
+
+  /** The canvas as a PNG data URL, or only the part covered by an element. */
+  screenshot(selector?: string): string {
+    if (!selector) return captureCanvas(this.app);
+    return captureCanvas(this.app, this.inspector.info(this.inspector.findOne(selector)).box);
+  }
+
+  getLogs(level?: LogEntry["level"], limit?: number): LogEntry[] {
+    return this.logs.all(level, limit);
+  }
+
+  /** Errors and warnings that appeared since the last time they were taken. */
+  takeNewErrors(): LogEntry[] {
+    return this.logs.takeUnread();
+  }
+
+  /**
+   * Waits for a canvas and for its images.
+   *
+   * @param timeout - Real time to wait for the canvas, in milliseconds.
+   * @returns What is still missing at the end, or `null` when all is ready.
+   */
+  async ready(timeout = 15_000): Promise<string | null> {
+    const start = this.clock.realNow();
+    let errorsAt = 0;
+    let loadedAt = 0;
+    while (!this.hasCanvas) {
+      const now = this.clock.realNow();
+      // A page that failed will not mount a canvas later: no need to wait for the timeout
+      if (this.logs.errorCount && !errorsAt) errorsAt = now;
+      if (now - start > timeout || (errorsAt && now - errorsAt > 1500)) {
+        // The engine sets it since long before it tells which canvases are mounted
+        return (globalThis as any).__PIXI_STAGE__
+          ? "The canvas was mounted by a version of canvasengine that is too old for @canvasengine/agent: update canvasengine."
+          : "No CanvasEngine canvas was mounted on the page.";
+      }
+      // A game may wait for a timer before its canvas: the time then has to run until the canvas is mounted
+      if (!loadedAt && document.readyState === "complete") loadedAt = now;
+      if (this.clock.paused && loadedAt && now - loadedAt > 2000) this.waitForCanvasInRealTime();
+      await this.clock.sleep(20);
+    }
+    return (await this.settle(5000)) ? null : "Some assets are still loading, or failed to load.";
+  }
+
+  private waitForCanvasInRealTime() {
+    const { listeners } = this.registry;
+    const pause = () => {
+      listeners.delete(pause);
+      this.clock.pause();
+    };
+    listeners.add(pause);
+    this.clock.resume();
+  }
+
+  /** Waits in real time until no asset is loading. */
+  private async settle(timeout: number): Promise<boolean> {
+    const start = this.clock.realNow();
+    let quietSince = start;
+    for (;;) {
+      const now = this.clock.realNow();
+      if (this.isLoading()) quietSince = now;
+      if (now - quietSince >= 50) return true;
+      if (now - start > timeout) return false;
+      await this.clock.sleep(10);
+    }
+  }
+
+  private isLoading(): boolean {
+    if (this.loading > 0) return true;
+    const loader = [...this.registry.canvases].pop()?.element?.props?.context?.globalLoader;
+    return Boolean(loader && loader.getCompletedCount() < loader.getAssetCount());
+  }
+
+  private get registry(): { canvases: Set<any>; listeners: Set<(canvas: any) => void> } {
+    return ((globalThis as any)[REGISTRY_KEY] ??= { canvases: new Set(), listeners: new Set() });
+  }
+
+  /** Plays frames of a paused game. Assets asked by a frame are waited for, so loading times do not change the result. */
+  private async play(frames: number) {
+    let patience = 3000;
+    for (let index = 0; index < frames; index++) {
+      await this.clock.step();
+      if (patience > 0 && this.isLoading()) {
+        const start = this.clock.realNow();
+        await this.settle(patience);
+        patience -= this.clock.realNow() - start;
+      }
+    }
+  }
+
+  private wait(frames: number): Promise<void> {
+    return this.clock.paused ? this.play(frames) : this.clock.sleep((frames * 1000) / 60);
+  }
+
+  private async observe(action: () => void | Promise<void>): Promise<ActionResult> {
+    const before = takeSnapshot(this.inspector, this.getState());
+    await action();
+    const after = takeSnapshot(this.inspector, this.getState());
+    return { frame: this.clock.frame, changed: describeChanges(before, after) };
+  }
+
+  private async pointed(target: Target, action: (point: Point) => Promise<void>): Promise<ActionResult> {
+    const point = this.actor.point(target);
+    const hit = this.actor.hit(point);
+    const warning = this.explainHit(target, hit);
+    const result = await this.observe(() => action(point));
+    return { ...result, hit, ...(warning ? { warning } : {}) };
+  }
+
+  private explainHit(target: Target, hit: string | null): string | undefined {
+    if (typeof target !== "string" || target.startsWith("css=")) return;
+    const node = this.inspector.findOne(target);
+    const label = this.inspector.label(node);
+    if (hit === null) return `${label} does not react to the pointer: it has no pointer event, or its eventMode is "none".`;
+    for (const { node: other } of this.inspector.nodes()) {
+      if (this.inspector.label(other) !== hit) continue;
+      // The event goes up from a child of the target, or the target passes it to a parent
+      for (let current = other; current; current = current.parent) if (current === node) return;
+      for (let current = node; current; current = current.parent) if (current === other) return;
+    }
+    return `${label} did not receive the pointer: ${hit} is in front of it.`;
+  }
+
+  private trackFetch() {
+    const original = globalThis.fetch;
+    if (!original) return;
+    globalThis.fetch = async (...args: Parameters<typeof fetch>) => {
+      this.loading++;
+      try {
+        return await original.apply(globalThis, args);
+      } finally {
+        this.loading--;
+      }
+    };
+  }
+}
+
+let current: Driver | null = null;
+
+/**
+ * Returns the driver of the page, created on the first call: the time and the
+ * console of a page can only be wrapped once.
+ */
+export function createDriver(options?: DriverOptions): Driver {
+  return (current ??= new Driver(options));
+}

@@ -164,17 +164,13 @@ export function generateTemplateCode(root: TemplateRoot, options: CodegenOptions
       return `${formattedName}: ${attributeValue}`;
     }
 
-    // If it's a template string, keep it as-is
-    if (attributeValue.trim().startsWith("`") && attributeValue.trim().endsWith("`")) {
-      return formattedName + ": " + attributeValue;
-    }
-
     const trimmedValue = attributeValue.trim();
-    if (
-      (trimmedValue.startsWith('"') && trimmedValue.endsWith('"')) ||
-      (trimmedValue.startsWith("'") && trimmedValue.endsWith("'"))
-    ) {
-      return `${formattedName}: ${attributeValue}`;
+    const isQuoted = ["`", '"', "'"].some(quote => trimmedValue.startsWith(quote) && trimmedValue.endsWith(quote));
+    // A text that calls a function, as in `Score ${score()}` or "(" + score() + ")", follows its signals
+    if (isQuoted) {
+      return hasFunctionCall(trimmedValue)
+        ? `${formattedName}: computed(() => ${attributeValue})`
+        : `${formattedName}: ${attributeValue}`;
     }
 
     const isObjectLiteral = trimmedValue.startsWith("{") && trimmedValue.endsWith("}");

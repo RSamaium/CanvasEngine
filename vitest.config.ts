@@ -15,7 +15,7 @@ export default defineConfig(async () => {
         test: {
             environment: 'jsdom',
             pool: 'forks',
-            setupFiles: ['./tests/setup/canvas.ts'],
+            setupFiles: ['./tests/setup/index.ts'],
             exclude: [
                 '**/sample/**',
                 '**/tests/visual/**',

@@ -9,7 +9,8 @@
       "@canvasengine/presets",
       "@canvasengine/testing",
       "@canvasengine/tiled",
-      "@canvasengine/3d"
+      "@canvasengine/3d",
+      "@canvasengine/agent"
     ]
   ],
   "linked": [],

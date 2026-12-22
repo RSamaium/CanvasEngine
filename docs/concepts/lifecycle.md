@@ -55,4 +55,8 @@ Params contains the following properties:
 - `timestamp`: The current timestamp in milliseconds.
 - `deltaTime`: The time elapsed since the last tick in milliseconds.
 - `frame`: The current frame number.
-- `deltaRatio`: The ratio of the delta time to the frame time.
+- `deltaRatio`: The ratio of the delta time to the frame time (1 at 60 FPS, about 0.42 at 144 Hz).
+
+::: warning
+Call `mount` and `tick` synchronously in the component, before any `await`. Called later, they are ignored and a warning is logged.
+:::

@@ -100,6 +100,12 @@ In a ternary without any call, each bare variable is read when the expression ru
 
 `frozen`, `moving` and `running` can be signals or plain values. When the ternary contains a call (`selected() ? a : b`), it is compiled as written, like any expression with a call.
 
+Texts follow the same rule. This one is updated each time `score` changes, because it calls it:
+
+```html
+<Text text={`Score ${score()}`} />
+```
+
 Nested object and array values support the same JavaScript expressions. Call signals explicitly when a nested value must be reactive:
 
 ```html
