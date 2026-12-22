@@ -49,6 +49,11 @@ export class Clock {
     return this.isPaused;
   }
 
+  /** Tells if the page waits for a timer or a frame. */
+  get isAwaited() {
+    return this.timers.size > 0 || this.frames.size > 0;
+  }
+
   /** Current time of the page in milliseconds, on the scale of `performance.now()`. */
   now(): number {
     return this.isPaused ? this.frozenAt : this.real.now() + this.offset;

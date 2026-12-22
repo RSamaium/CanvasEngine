@@ -247,7 +247,8 @@ export class Driver {
   async ready(timeout = 15_000): Promise<string | null> {
     const start = this.clock.realNow();
     let errorsAt = 0;
-    let loadedAt = 0;
+    let loadedFiles = 0;
+    let quietTurns = 0;
     while (!this.hasCanvas) {
       const now = this.clock.realNow();
       // A page that failed will not mount a canvas later: no need to wait for the timeout
@@ -258,9 +259,13 @@ export class Driver {
           ? "The canvas was mounted by a version of canvasengine that is too old for @canvasengine/agent: update canvasengine."
           : "No CanvasEngine canvas was mounted on the page.";
       }
-      // A game may wait for a timer before its canvas: the time then has to run until the canvas is mounted
-      if (!loadedAt && document.readyState === "complete") loadedAt = now;
-      if (this.clock.paused && loadedAt && now - loadedAt > 2000) this.waitForCanvasInRealTime();
+      // A game may wait for a timer before its canvas: the time then has to run until the canvas is mounted.
+      // Turns are counted, not milliseconds, and any loaded file starts again: a busy machine is only slow.
+      const files = performance.getEntriesByType("resource").length;
+      const isQuiet = document.readyState === "complete" && files === loadedFiles && this.clock.isAwaited;
+      loadedFiles = files;
+      quietTurns = isQuiet ? quietTurns + 1 : 0;
+      if (this.clock.paused && quietTurns > 100) this.waitForCanvasInRealTime();
       await this.clock.sleep(20);
     }
     return (await this.settle(5000)) ? null : "Some assets are still loading, or failed to load.";
