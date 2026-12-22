@@ -689,10 +689,17 @@ describe("Compiler", () => {
     expect(output).toBe(`cond(computed(() => isSelected() == item().id), () => h(Sprite))`);
   });
 
-  test("should compile component with templating string", () => {
+  test("a templating string that calls a function is reactive", () => {
     const input = `<Canvas width={\`direction: \${direction()}\`} />`;
     const output = parser.parse(input);
-    expect(output).toBe(`h(Canvas, { width: \`direction: \${direction()}\` })`);
+    expect(output).toBe(`h(Canvas, { width: computed(() => \`direction: \${direction()}\`) })`);
+  });
+
+  test("joined texts are reactive, even when they start and end with quotes", () => {
+    expect(parser.parse(`<Text text={"(" + score() + ")"} />`))
+      .toBe(`h(Text, { text: computed(() => "(" + score() + ")") })`);
+    expect(parser.parse(`<Text text={\`a\` + score() + \`b\`} />`))
+      .toBe(`h(Text, { text: computed(() => \`a\` + score() + \`b\`) })`);
   });
 
   test("should compile component with templating string with @ (literal)", () => {

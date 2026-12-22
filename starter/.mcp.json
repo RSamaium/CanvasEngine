@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "canvasengine": {
+      "command": "node",
+      "args": ["node_modules/@canvasengine/agent/dist/mcp.js"]
+    }
+  }
+}

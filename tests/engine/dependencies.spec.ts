@@ -1,4 +1,4 @@
-import { Container, h, mount, signal } from "canvasengine";
+import { Container, h, mount, signal, waitForDependencies } from "canvasengine";
 import { describe, expect, test, vi } from "vitest";
 import { TestBed } from "../../packages/core/testing";
 
@@ -160,5 +160,46 @@ describe('Dependencies Prop', () => {
         await TestBed.createComponent(MyComponent, {});
 
         expect(mockMount).toHaveBeenCalledTimes(1);
+    });
+
+    test('reports a rejected dependency with the component name', async () => {
+        const cause = new Error('404');
+        const onError = vi.fn();
+        function Hero() { return h(Container); }
+
+        (h(Hero, { dependencies: [Promise.reject(cause)] } as any) as any).subscribe({ error: onError });
+
+        await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
+        const error = onError.mock.calls[0][0];
+        expect(error.message).toBe('A dependency of the component "Hero" failed: 404');
+        expect(error.cause).toBe(cause);
+    });
+
+    test('mounts the fallback with the error when a dependency is rejected', async () => {
+        const cause = new Error('404');
+        const mounted = vi.fn();
+        const Hero = vi.fn(() => h(Container));
+        function Failed(props: any) {
+            mount(() => mounted(props.error));
+            return h(Container);
+        }
+
+        await TestBed.createComponent(() => h(Container, {}, h(Hero, {
+            dependencies: [signal(undefined), Promise.reject(cause)],
+            fallback: Failed,
+        } as any)));
+
+        await vi.waitFor(() => expect(mounted).toHaveBeenCalledWith(cause));
+        expect(Hero).not.toHaveBeenCalled();
+    });
+
+    test('reports a promise rejected while a signal is awaited', async () => {
+        const dep = signal<any>(undefined);
+        let fail!: (error: Error) => void;
+        const promise = new Promise((_, reject) => { fail = reject; });
+        const waiting = waitForDependencies([dep, promise]);
+        dep.set('ready');
+        fail(new Error('late'));
+        await expect(waiting).rejects.toThrow('late');
     });
 });

@@ -1,0 +1,73 @@
+<Canvas backgroundColor="#102030">
+  <Container>
+    <Rect id="hero" x y={300} width={40} height={40} color="#3498db" controls />
+    <Rect id="coin" x={400} y={300} width={20} height={20} color="gold" visible={hasCoin} />
+    <Text id="score" text={`Score ${score()}`} x={10} y={10} color="white" />
+    <Text id="clock" text={`${seconds()} s`} x={10} y={50} color="white" />
+
+    <Rect id="play" x={600} y={100} width={100} height={40} color="green" click={start} />
+    <Rect id="covered" x={600} y={200} width={100} height={40} color="red" click={start} />
+    <Rect id="cover" x={590} y={190} width={120} height={60} color="black" alpha={0.5} pointerdown={() => {}} />
+    <Rect id="decoration" x={600} y={300} width={100} height={40} color="grey" />
+    <Rect id="box" x={100} y={450} width={50} height={50} color="orange"
+      drag={{ move: onDrag }} />
+
+    @if (started) {
+      <Rect id="enemy" x={900} y={300} width={40} height={40} color="purple" />
+    }
+    <Text id="dice" text={String(dice)} x={10} y={90} color="white" />
+
+    <Text id="age" text={String(age())} x={10} y={130} color="white" />
+
+    <DOMContainer x={700} y={500}>
+      <input class="name" value={name} />
+      <button class="ok" click={start}>OK</button>
+    </DOMContainer>
+  </Container>
+</Canvas>
+
+<script>
+  import { signal, effect, mount } from "canvasengine";
+  import { expose } from "@canvasengine/agent";
+
+  const version = __VERSION__;
+  const x = signal(100);
+  const score = signal(0);
+  const seconds = signal(0);
+  const hasCoin = signal(true);
+  const started = signal(false);
+  // ?slow= keeps the page busy between the creation of the game and its first frame
+  const createdAt = Date.now();
+  const slow = Number(new URLSearchParams(location.search).get("slow"));
+  const age = signal(0);
+  mount(() => {
+    const channel = new XMLHttpRequest();
+    if (slow) { channel.open("GET", `/slow?ms=${slow}`, false); channel.send(); }
+    age.set(Date.now() - createdAt);
+  });
+  const name = signal("");
+  const drags = signal(0);
+  const dice = Math.floor(Math.random() * 1000000);
+
+  setInterval(() => seconds.update((value) => value + 1), 1000);
+
+  effect(() => {
+    if (hasCoin() && x() + 40 >= 400) {
+      hasCoin.set(false);
+      score.update((value) => value + 1);
+    }
+  });
+
+  const start = () => started.set(true);
+  const onDrag = () => { drags.update((value) => value + 1); };
+
+  const controls = signal({
+    right: { repeat: true, bind: "right", keyDown: () => x.update((value) => value + 5) },
+    left: { repeat: true, bind: "left", keyDown: () => x.update((value) => value - 5) },
+    crash: { bind: "space", keyDown: () => { throw new Error("The jump is broken"); } },
+    lost: { bind: "n", keyDown: () => x.set(NaN) },
+    hang: { bind: "h", keyDown: () => { while (true) {} } },
+  });
+
+  expose({ drags, name, score, x, isRich: () => score() > 10, version });
+</script>
