@@ -209,6 +209,8 @@ const EVENTS = [
 export class CanvasDOMElement {
   public element: HTMLElement;
   private eventListeners: Map<string, (e: Event) => void> = new Map();
+  /** The current handler of each event */
+  private eventHandlers: Map<string, any> = new Map();
   private onBeforeDestroy: OnHook | null = null;
   private valueSignal: any = null;
   private isFormElementType: boolean = false;
@@ -355,6 +357,48 @@ export class CanvasDOMElement {
     }
   }
 
+  /**
+   * Listens to the events given in `props.attrs`. Called again when a tracked loop item receives a new value: the handlers
+   * of the new item take the place of the old ones, and an event which is not in `props.attrs` keeps its handler.
+   */
+  setEventHandlers(props: DOMElementProps) {
+    const attrs = props.attrs as Record<string, any> | undefined;
+    if (!attrs) return;
+    for (const event of EVENTS) {
+      if (!(event in attrs)) continue;
+      const isListening = this.eventHandlers.has(event);
+      if (!isListening && !attrs[event]) continue;
+      this.eventHandlers.set(event, attrs[event]);
+      if (isListening) continue;
+
+      const listener = (e: Event) => {
+        if (event === "submit" && this.element.tagName.toLowerCase() === "form") {
+          e.preventDefault(); // Stop form submission propagation
+          this.eventHandlers.get(event)?.(e, this.readFormData());
+        } else {
+          this.eventHandlers.get(event)?.(e);
+        }
+      };
+      this.eventListeners.set(event, listener);
+      this.element.addEventListener(event, listener, false);
+    }
+  }
+
+  /** The fields of the form as a plain object. A name used several times (checkboxes) gives a list. */
+  private readFormData(): Record<string, any> {
+    const formObject: Record<string, any> = {};
+    new FormData(this.element as HTMLFormElement).forEach((value, key) => {
+      if (!formObject[key]) {
+        formObject[key] = value;
+      } else if (Array.isArray(formObject[key])) {
+        formObject[key].push(value);
+      } else {
+        formObject[key] = [formObject[key], value];
+      }
+    });
+    return formObject;
+  }
+
   onInit(props: DOMElementProps) {
     if (typeof props.element === "string") {
       this.element = document.createElement(props.element);
@@ -371,41 +415,7 @@ export class CanvasDOMElement {
         props.onBeforeDestroy || props["on-before-destroy"];
     }
 
-    for (const event of EVENTS) {
-      if (props.attrs?.[event]) {
-        const eventHandler = (e: Event) => {
-          // Special handling for form submit events
-          if (event === "submit" && this.element.tagName.toLowerCase() === "form") {
-            e.preventDefault(); // Stop form submission propagation
-
-            // Collect all form data
-            const formData = new FormData(this.element as HTMLFormElement);
-            const formObject: Record<string, any> = {};
-
-            // Convert FormData to plain object
-            formData.forEach((value, key) => {
-              if (formObject[key]) {
-                // Handle multiple values for same key (like checkboxes)
-                if (Array.isArray(formObject[key])) {
-                  formObject[key].push(value);
-                } else {
-                  formObject[key] = [formObject[key], value];
-                }
-              } else {
-                formObject[key] = value;
-              }
-            });
-
-            // Call the event handler with event and form data
-            props.attrs[event]?.(e, formObject);
-          } else {
-            props.attrs[event]?.(e);
-          }
-        };
-        this.eventListeners.set(event, eventHandler);
-        this.element.addEventListener(event, eventHandler, false);
-      }
-    }
+    this.setEventHandlers(props);
     if (props.children) {
       this.appendChildElement(props.children);
     }

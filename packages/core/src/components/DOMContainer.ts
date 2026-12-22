@@ -111,6 +111,7 @@ const EVENTS = [
 export class CanvasDOMContainer extends DisplayObject(PixiDOMContainer) {
   disableLayout = true;
   private canvasSizeEffect: any = null;
+  private domRoot: CanvasDOMElement | null = null;
   private static readonly DOM_ROUTING_MAP: Record<string, string> = {
     Sprite: "DOMSprite",
   };
@@ -340,6 +341,12 @@ export class CanvasDOMContainer extends DisplayObject(PixiDOMContainer) {
     props.children = routedChildren;
     const div = h(DOMElement, divProps, routedChildren) as unknown as Element<CanvasDOMElement>;
     this.element = div.componentInstance.element;
+    this.domRoot = div.componentInstance;
+  }
+
+  /** The events are listened to by the HTML element, not by the display object. */
+  setEventHandlers(props: any) {
+    this.domRoot?.setEventHandlers({ attrs: props.attrs } as any);
   }
 
   async onMount(element: Element<any>, index?: number) {

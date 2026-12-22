@@ -1,5 +1,5 @@
-import { loop, Container, h, signal, Text, computed, mount, createHotComponent, effect, useDefineProps, cond, Graphics } from "canvasengine";
-import { describe, expect, test, vi } from "vitest";
+import { loop, Container, h, signal, Text, computed, mount, createHotComponent, effect, useDefineProps, cond, Graphics, Button } from "canvasengine";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { TestBed } from "../../packages/core/testing";
 import { DOMContainer } from "../../packages/core/src/components/DOMContainer";
 import { DOMElement } from "../../packages/core/src/components/DOMElement";
@@ -1367,5 +1367,105 @@ describe("loop tracked item made of components", () => {
     freeze.set(false);
     await settle();
     expect(child(container, 0).x).toBe(50);
+  });
+
+  describe("events", () => {
+    const select = vi.fn();
+    beforeEach(() => select.mockClear());
+
+    test("give the new item, with one call per event", async () => {
+      const { container, change } = await render((item) =>
+        h(Container, { click: () => select(item.label), pointerover: () => select(`over ${item.label}`) },
+          h(Container, { pointerdown: () => select(`child ${item.label}`) }))
+      );
+      await change("B");
+      await change("C");
+      child(container, 0).emit("pointertap", {});
+      child(container, 0).emit("pointerover", {});
+      child(container, 0, 0).emit("pointerdown", {});
+      expect(select.mock.calls).toEqual([["C"], ["over C"], ["child C"]]);
+    });
+
+    test("follow a handler added or removed by the new item", async () => {
+      const { container, change } = await render((item) =>
+        h(Container, { click: item.label === "B" ? () => select(item.label) : null })
+      );
+      await change("B");
+      child(container, 0).emit("pointertap", {});
+      expect(child(container, 0).eventMode).toBe("static");
+      await change("C");
+      child(container, 0).emit("pointertap", {});
+      expect(select.mock.calls).toEqual([["B"]]);
+    });
+
+    test("stay silent while the item is frozen", async () => {
+      const { container, change } = await render((item) => h(Container, { freeze: true, click: () => select(item.label) }));
+      await change("B");
+      child(container, 0).emit("pointertap", {});
+      expect(select).not.toHaveBeenCalled();
+    });
+
+    test("give the new item through a component, whose own handlers keep its state", async () => {
+      const counts: any[] = [];
+      const Row = (props: any) => {
+        const { pick } = useDefineProps(props)() as any;
+        const count = signal(0);
+        counts.push(count);
+        return h(Container, { click: () => { count.update((value) => value + 1); pick(); }, drag: { start: () => count.set(10) } });
+      };
+      const { container, change } = await render((item) => h(Row, { pick: () => select(item.label) }));
+      await change("B");
+      child(container, 0).emit("pointertap", {});
+      expect(select.mock.calls).toEqual([["B"]]);
+      expect(counts[0]()).toBe(1);
+      expect(counts[1]()).toBe(0);
+    });
+
+    test("give the new item through a Button", async () => {
+      const { container, change } = await render((item) => h(Button, { text: item.label, click: () => select(item.label) }));
+      await change("B");
+      child(container, 0).emit("pointertap", {});
+      expect(select.mock.calls).toEqual([["B"]]);
+    });
+
+    test("give the new item in HTML, forms included", async () => {
+      document.body.innerHTML = '<div id="root"></div>';
+      const items = signal([{ id: 1, label: "A" }]);
+      const rows = loop(items, (item) =>
+        h(DOMElement, { element: "form", attrs: { class: "row", submit: (_event: Event, data: any) => select(item.label, data) } }, [
+          h(DOMElement, { element: "input", attrs: { name: "count", value: "3" } }),
+          h(DOMElement, { element: "a", attrs: { class: "pick", click: () => select(item.label) } }),
+        ]), { track: (item) => item.id });
+      await TestBed.createComponent(DOMContainer, {}, rows);
+      await settle();
+      items.set([{ id: 1, label: "B" }]);
+      await settle();
+      document.querySelector(".pick")!.dispatchEvent(new Event("click"));
+      document.querySelector("form.row")!.dispatchEvent(new Event("submit", { cancelable: true }));
+      expect(select.mock.calls).toEqual([["B"], ["B", { count: "3" }]]);
+    });
+
+    test("give the new item on a DOMContainer", async () => {
+      document.body.innerHTML = '<div id="root"></div>';
+      const { container, change } = await render((item) => h(DOMContainer, { attrs: { click: () => select(item.label) } }));
+      await change("B");
+      child(container, 0).element.dispatchEvent(new Event("click"));
+      expect(select.mock.calls).toEqual([["B"]]);
+    });
+
+    test("drag gives the new item, and a component keeps its own drag", async () => {
+      const own = vi.fn();
+      const Handle = () => {
+        const id = own.mock.calls.length;
+        own(id);
+        return h(Container, { drag: { start: () => select(`handle ${id}`) } });
+      };
+      const { container, change } = await render((item) => h(Container, { drag: { start: () => select(item.label) } }, h(Handle)));
+      await change("B");
+      const event = { global: { x: 0, y: 0 } };
+      child(container, 0).emit("pointerdown", event);
+      child(container, 0, 0).emit("pointerdown", event);
+      expect(select.mock.calls).toEqual([["B"], ["handle 0"]]);
+    });
   });
 });

@@ -188,6 +188,10 @@ export class CanvasDOMSprite extends CanvasDOMElement {
     this.updateAnimationLoop();
   }
 
+  setEventHandlers(props: DOMElementProps) {
+    super.setEventHandlers(this.mergeEventAttrs(props as DOMSpriteProps) as any);
+  }
+
   onUpdate(props: DOMElementProps) {
     const nextProps = this.mergeEventAttrs(props as DOMSpriteProps);
     super.onUpdate(nextProps as any);
