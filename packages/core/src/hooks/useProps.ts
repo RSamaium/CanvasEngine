@@ -1,6 +1,7 @@
 import { isSignal, signal } from "@signe/reactive"
 import { map } from "rxjs"
 import { isPrimitive } from "../engine/reactive"
+import { forwardPropLink, linkProp } from "../engine/prop-links"
 import { currentDefinePropsTracker } from "../engine/signal"
 import { isTrigger } from "../engine/trigger"
 
@@ -109,6 +110,7 @@ const withSignalDefault = (source: any, fallback: any) => {
     derived.mutate = source.mutate
     derived.freeze = source.freeze
     derived.unfreeze = source.unfreeze
+    forwardPropLink(source, derived)
 
     return derived
 }
@@ -138,7 +140,10 @@ const definePropSignals = (props: any): any => {
  */
 export const useDefineProps = (props: any) => {
     return (schema?: PropSchema) => {
-        const rawProps = isSignal(props) ? props() : props
+        const rawProps: { [key: string]: any } = {}
+        for (const [key, value] of Object.entries(isSignal(props) ? props() : props ?? {})) {
+            rawProps[key] = linkProp(value)
+        }
         const validatedProps: { [key: string]: any } = {}
 
         for (const key in schema) {

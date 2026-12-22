@@ -1264,3 +1264,108 @@ describe("loop tracked item whose content changes", () => {
     expect(document.querySelector(".row") === row).toBe(true);
   });
 });
+
+describe("loop tracked item made of components", () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+  const child = (component: any, ...path: number[]) =>
+    path.reduce((parent, index) => parent.children[index], component.componentInstance);
+  const render = async (row: (item: any) => any) => {
+    const items = signal([{ id: 1, label: "A" }]);
+    const container = await TestBed.createComponent(Container, {}, loop(items, row, { track: (item) => item.id }));
+    await settle();
+    const change = async (label: string) => {
+      items.set([{ id: 1, label }]);
+      await settle();
+    };
+    return { container, change };
+  };
+  /** A component with a prop and a state: shows both, and gives its state to the test. */
+  const createCounter = (schema?: any) => {
+    const states: any[] = [];
+    const Counter = (props: any) => {
+      const { label } = useDefineProps(props)(schema) as any;
+      const count = signal(0);
+      states.push(count);
+      return h(Container, { alpha: computed(() => 1 / (1 + count())) }, h(Text, { text: computed(() => `${label()} ${count()}`) }));
+    };
+    return { Counter, states };
+  };
+
+  test.each([
+    ["a value", (item: any) => item.label],
+    ["a computed", (item: any) => computed(() => item.label)],
+  ])("keeps the state of a component that receives %s", async (_name, getLabel) => {
+    const { Counter, states } = createCounter();
+    const { container, change } = await render((item) => h(Container, {}, h(Counter, { label: getLabel(item) })));
+    states[0].set(1);
+    await change("B");
+    expect(child(container, 0, 0, 0).text).toBe("B 1");
+
+    // The mounted component still follows its own state
+    states[0].set(3);
+    await settle();
+    expect(child(container, 0, 0, 0).text).toBe("B 3");
+    expect(child(container, 0, 0).alpha).toBe(0.25);
+  });
+
+  test("keeps the state of a component that is the item itself", async () => {
+    const { Counter, states } = createCounter();
+    const { container, change } = await render((item) => h(Counter, { label: item.label }));
+    states[0].set(1);
+    await change("B");
+    expect(child(container, 0, 0).text).toBe("B 1");
+    expect(child(container, 0).alpha).toBe(0.5);
+  });
+
+  test("a computed prop follows the last item and the other signals it reads", async () => {
+    const suffix = signal("x");
+    const { Counter } = createCounter({ label: { type: String, default: "none" } });
+    const { container, change } = await render((item) => h(Counter, { label: computed(() => item.label + suffix()) }));
+    await change("B");
+    await change("C");
+    suffix.set("y");
+    await settle();
+    expect(child(container, 0, 0).text).toBe("Cy 0");
+  });
+
+  test("a hot component receives a new computed prop", async () => {
+    const suffix = signal("x");
+    const { Counter } = createCounter();
+    const HotCounter = createHotComponent("loop-tracked-computed-prop", Counter);
+    const { container, change } = await render((item) =>
+      h(Container, {}, h(HotCounter, { label: computed(() => item.label + suffix()) }))
+    );
+    await change("B");
+    suffix.set("y");
+    await settle();
+    expect(child(container, 0, 0, 0).text).toBe("By 0");
+  });
+
+  test("redraws what the loop writes between the tags of a component", async () => {
+    const Panel = ({ children }: any) => h(Container, {}, children);
+    const { container, change } = await render((item) => h(Panel, {}, h(Text, { text: item.label })));
+    await change("B");
+    expect(child(container, 0, 0).text).toBe("B");
+  });
+
+  test("redraws a child placed next to a condition", async () => {
+    const { container, change } = await render((item) =>
+      h(Container, {}, [h(Text, { text: item.label }), cond(signal(true), () => h(Container))])
+    );
+    await change("B");
+    expect(child(container, 0, 0).text).toBe("B");
+  });
+
+  test("a frozen item does not take back an old value", async () => {
+    const freeze = signal(true);
+    const x = signal(1);
+    const { container, change } = await render((item) =>
+      h(Container, { freeze, x: item.label === "A" ? computed(() => x()) : 50 })
+    );
+    x.set(7);
+    await change("B");
+    freeze.set(false);
+    await settle();
+    expect(child(container, 0).x).toBe(50);
+  });
+});
