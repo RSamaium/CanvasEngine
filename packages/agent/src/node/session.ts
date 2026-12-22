@@ -4,6 +4,7 @@ import path from "node:path";
 import { createLogger, createServer, type ViteDevServer } from "vite";
 import canvasengineAgent, { readPageScript, resolveComponent } from "../vite";
 import { BOOT_KEY, PAGE_KEY, RUNNER_PATH, type BootOptions } from "../protocol";
+import type { LogEntry } from "../driver";
 import type { AgentToolName } from "../tools";
 import { Browser, TimeoutError } from "./chrome";
 
@@ -84,11 +85,16 @@ export class AgentSession {
       const started = await this.evaluate(`globalThis[${JSON.stringify(PAGE_KEY)}].start()`, 40_000);
       if (attempt < 3 && deps !== (await this.settledDepsVersion(server))) continue;
 
-      this.running = started.ok;
       const scene = await this.evaluate(
         `globalThis[${JSON.stringify(PAGE_KEY)}].${started.ok ? `call("inspect", {})` : "failure()"}`,
         this.callTimeout,
       );
+      // Vite can also refuse a file while it prepares the dependencies: the project has no error to show for it
+      const isRefused = !started.ok && !this.serverErrors.length
+        && scene.errors.some(({ message }: LogEntry) => /Failed to (load|fetch)/.test(message));
+      if (isRefused && attempt < 2) continue;
+
+      this.running = started.ok;
       return {
         ok: started.ok && !this.serverErrors.length,
         url: target.pathname + target.search,
@@ -218,7 +224,8 @@ export class AgentSession {
       clearScreen: false,
       cacheDir: this.cacheDir,
       plugins: [canvasengineAgent()],
-      server: { port: 5273, strictPort: false, open: false, hmr: false },
+      // The errors of the page are read in the page: forwarded, they would look like errors of the compilation
+      server: { port: 5273, strictPort: false, open: false, hmr: false, forwardConsole: false },
     });
     process.once("exit", this.removeCache);
     await server.listen();
