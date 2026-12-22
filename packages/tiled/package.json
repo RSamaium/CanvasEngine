@@ -1,6 +1,10 @@
 {
   "name": "@canvasengine/tiled",
   "version": "2.4.2",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/RSamaium/CanvasEngine.git"
+  },
   "description": "",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
