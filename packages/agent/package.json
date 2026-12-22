@@ -1,0 +1,76 @@
+{
+  "name": "@canvasengine/agent",
+  "version": "2.6.0",
+  "description": "Remote control for CanvasEngine games: lets an AI agent, a test or the console read the scene, play and move the time",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "canvasengine-mcp": "dist/mcp.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./vite": {
+      "types": "./dist/vite.d.ts",
+      "import": "./dist/vite.js"
+    },
+    "./vitest": {
+      "types": "./dist/vitest.d.ts",
+      "import": "./dist/vitest.js"
+    },
+    "./webmcp": {
+      "types": "./dist/webmcp.d.ts",
+      "import": "./dist/webmcp.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "catalog": "tsx scripts/catalog.ts",
+    "clean": "node -e \"fs.rmSync('dist', { recursive: true, force: true })\"",
+    "build": "pnpm run clean && pnpm run catalog && tsup",
+    "dev": "tsup --watch"
+  },
+  "dependencies": {
+    "@canvasengine/compiler": "workspace:^",
+    "@modelcontextprotocol/sdk": "^1.32.0",
+    "acorn": "^8.16.0",
+    "typescript": "^6.0.3"
+  },
+  "peerDependencies": {
+    "canvasengine": "workspace:^",
+    "vite": ">=7"
+  },
+  "devDependencies": {
+    "@types/node": "^25.6.0",
+    "tsup": "^8.5.1",
+    "tsx": "^4.21.0",
+    "vite": "^8.0.10"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "keywords": [
+    "canvas",
+    "pixijs",
+    "ai",
+    "mcp",
+    "webmcp",
+    "testing"
+  ],
+  "author": "Samuel Ronce",
+  "license": "MIT",
+  "homepage": "https://canvasengine.net",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/RSamaium/CanvasEngine.git"
+  },
+  "bugs": {
+    "url": "https://github.com/RSamaium/CanvasEngine/issues"
+  }
+}

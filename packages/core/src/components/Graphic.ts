@@ -209,6 +209,33 @@ class CanvasGraphics extends DisplayObject(PixiGraphics) {
   }
 
   /**
+   * Whether the draw function receives the size. Such a shape is drawn again
+   * at its new size, while the others can only be stretched.
+   */
+  get #drawsItsSize(): boolean {
+    return this.fullProps?.draw?.length > 1;
+  }
+
+  /**
+   * Outside a layout, the width of a Pixi object is a scale of its content.
+   * Applied to a shape that is also drawn at that width, it would count twice.
+   */
+  setWidth(width: any) {
+    if (this.#isFree && this.#drawsItsSize) this.setDisplaySize(toNumeric(width) as any, undefined);
+    else super.setWidth(width);
+  }
+
+  setHeight(height: any) {
+    if (this.#isFree && this.#drawsItsSize) this.setDisplaySize(undefined, toNumeric(height) as any);
+    else super.setHeight(height);
+  }
+
+  /** No layout gives its size to this shape. */
+  get #isFree(): boolean {
+    return !this.parentIsFlex && !this.layout;
+  }
+
+  /**
    * Called when component props are updated.
    * Updates the internal width and height signals when props change.
    * @param props - Updated properties

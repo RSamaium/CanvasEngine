@@ -87,6 +87,12 @@ h(Text, { text: 1 + 1 })
 h(Text, { text: computed(() => nb() + 1) })
 ```
 
+Texts follow the same rule. This one is updated each time `score` changes, because it calls it:
+
+```html
+<Text text={`Score ${score()}`} />
+```
+
 Nested object and array values support the same JavaScript expressions. Call signals explicitly when a nested value must be reactive:
 
 ```html

@@ -1,0 +1,14 @@
+<Canvas>
+  <Rect widht={10} height={10} color={colour} />
+  <Hero lable="Bob" />
+  <Lost alpha={opacity} />
+</Canvas>
+
+<script>
+  import { signal, animatedSignl } from "canvasengine";
+  import Hero from "./hero.ce";
+  import Lost from "./lost.ce";
+
+  const opacity = animatedSignl(1);
+  const color = signal("red");
+</script>

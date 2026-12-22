@@ -1,0 +1,26 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { defineConfig } from "vite";
+import canvasengine from "../../../packages/compiler/dist/index.js";
+
+const packages = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../packages");
+
+export default defineConfig({
+  plugins: [canvasengine(), {
+    name: "slow-answer",
+    configureServer(server) {
+      server.middlewares.use("/slow", (request, response) => {
+        const wait = Number(new URL(request.url!, "http://localhost").searchParams.get("ms"));
+        setTimeout(() => response.end(), wait);
+      });
+    },
+  }],
+  define: { __VERSION__: JSON.stringify("1.0.0") },
+  resolve: {
+    alias: {
+      canvasengine: path.join(packages, "core/src/index.ts"),
+      "@canvasengine/agent": path.join(packages, "agent/dist/index.js"),
+    },
+  },
+  server: { fs: { allow: [path.dirname(packages)] } },
+});

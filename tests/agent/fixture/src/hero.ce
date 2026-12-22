@@ -1,0 +1,12 @@
+<Container>
+  <Rect id="body" width={size} height={50} color="blue" click={() => emit.select(label())} />
+  <Text id="label" text={label} color="white" />
+</Container>
+
+<script>
+  const { label, size } = defineProps({
+    label: { type: String, required: true },
+    size: { type: Number, default: 50 },
+  });
+  const emit = defineEmits();
+</script>
