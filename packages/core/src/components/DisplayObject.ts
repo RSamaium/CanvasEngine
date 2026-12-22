@@ -17,7 +17,7 @@ import type {
 import { signal, type WritableSignal } from "@signe/reactive";
 import { BlurFilter, ObservablePoint, type Point, type Rectangle } from "pixi.js";
 import * as FILTERS from "pixi-filters";
-import { isPercent } from "../utils/functions";
+import { isPercent, toNumeric } from "../utils/functions";
 import { BehaviorSubject, filter, Subject } from "rxjs";
 import {
   hasLayoutContainerProps,
@@ -719,7 +719,7 @@ export function DisplayObject(extendClass): any {
     }
 
     setX(x: number) {
-      x = x + this.getWidth() * this._anchorPoints.x;
+      x = (toNumeric(x) as number) + this.getWidth() * this._anchorPoints.x;
       if (!this.parentIsFlex) {
         this.x = x;
       } else {
@@ -729,7 +729,7 @@ export function DisplayObject(extendClass): any {
     }
 
     setY(y: number) {
-      y = y + this.getHeight() * this._anchorPoints.y;
+      y = (toNumeric(y) as number) + this.getHeight() * this._anchorPoints.y;
       if (!this.parentIsFlex) {
         this.y = y;
       } else {
@@ -789,6 +789,7 @@ export function DisplayObject(extendClass): any {
     }
 
     setWidth(width: Size) {
+      width = toNumeric(width) as Size;
       this.setDisplaySize(width, undefined);
       if (!this.parentIsFlex && !this.layout) {
         if (!isPercent(width)) this.width = width;
@@ -798,6 +799,7 @@ export function DisplayObject(extendClass): any {
     }
 
     setHeight(height: Size) {
+      height = toNumeric(height) as Size;
       this.setDisplaySize(undefined, height);
       if (!this.parentIsFlex && !this.layout) {
         if (!isPercent(height)) this.height = height;

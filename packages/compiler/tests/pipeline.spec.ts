@@ -153,6 +153,15 @@ const label = "it's"
     }
   });
 
+  test("only a text that really calls a function is reactive", () => {
+    const compile = (value: string) =>
+      (canvasengine({ hmr: false }) as any).transform(`<Text text={${value}} />`, "/app/text.ce").code;
+
+    expect(compile("`Score ${score()}`")).toContain("text: computed(() => `Score ${score()}`)");
+    expect(compile("`score()`")).toContain("text: `score()` }");
+    expect(compile('"score()"')).toContain('text: "score()" }');
+  });
+
   test("the Vite plugin keeps script closing-tag text inside strings", () => {
     const source = `<Container />
 <script lang="ts">

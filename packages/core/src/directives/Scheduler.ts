@@ -48,7 +48,7 @@ export class Scheduler extends Directive {
             timestamp: this.timestamp,
             deltaTime: this.deltaTime,
             frame: this.frame,
-            deltaRatio: ~~this.deltaTime / ~~Utils.fps2ms(this.fps)
+            deltaRatio: this.deltaTime / Utils.fps2ms(this.fps)
         })
         this.lastTimestamp = this.timestamp
         this.frame++

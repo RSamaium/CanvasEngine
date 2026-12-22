@@ -74,7 +74,9 @@ jobs:
         if: steps.changesets.outputs.hasChangesets == 'true'
         run: |
           CORE_VERSION=$(jq -r '.version' packages/core/package.json)
-          jq --arg version "$CORE_VERSION" '.dependencies.canvasengine = $version | .devDependencies["@canvasengine/compiler"] = $version' starter/package.json > starter/package.tmp.json
+          COMPILER_VERSION=$(jq -r '.version' packages/compiler/package.json)
+          AGENT_VERSION=$(jq -r '.version' packages/agent/package.json)
+          jq --arg version "$CORE_VERSION" --arg compiler "$COMPILER_VERSION" --arg agent "$AGENT_VERSION" '.dependencies.canvasengine = $version | .devDependencies["@canvasengine/compiler"] = $compiler | .devDependencies["@canvasengine/agent"] = $agent' starter/package.json > starter/package.tmp.json
           mv starter/package.tmp.json starter/package.json
         shell: bash
       - name: Commit Changes

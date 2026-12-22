@@ -53,6 +53,37 @@ describe('Graphics', () => {
             expect(mockRect).toHaveBeenLastCalledWith(-0, -0, 200, 100)
         })
 
+        // Outside a layout, where Pixi turns a width into a scale
+        const createFreeRect = async (props: any) => {
+            const container = await TestBed.createComponent(Container, {}, [h(Rect, { color: '#fff', ...props })])
+            const instance = (container.componentInstance as any).children[0]
+            // `rect` is mocked, so Pixi has no drawing to measure
+            vi.spyOn(instance, 'getLocalBounds').mockImplementation(() => {
+                const [, , width, height] = mockRect.mock.lastCall as number[]
+                return { x: 0, y: 0, width, height }
+            })
+            return instance
+        }
+
+        it('is drawn at its new size without being stretched', async () => {
+            const width = signal(80)
+            const height = signal(50)
+            const instance = await createFreeRect({ width, height })
+
+            width.set(20)
+            height.set(100)
+
+            expect(mockRect).toHaveBeenLastCalledWith(-0, -0, 20, 100)
+            expect([instance.scale.x, instance.scale.y]).toEqual([1, 1])
+        })
+
+        it('keeps the scale it was given when its size changes', async () => {
+            const width = signal(80)
+            const instance = await createFreeRect({ width, height: 50, scale: 2 })
+            width.set(20)
+            expect(instance.scale.x).toBe(2)
+        })
+
         it('tracks no signal when all its props are static', async () => {
             const rect = await TestBed.createComponent(Rect, { width: 10, height: 3, color: '#fff', borderRadius: 2 })
             const drawEffect = (rect.componentInstance as any).clearEffect

@@ -1,4 +1,4 @@
-import { bootstrapCanvas, Canvas, Container, createHotComponent, h, mount } from "canvasengine";
+import { bootstrapCanvas, Canvas, cond, Container, createHotComponent, h, loop, mount, signal } from "canvasengine";
 import { describe, expect, test, vi } from "vitest";
 import { TestBed } from "../../packages/core/testing";
 
@@ -64,5 +64,26 @@ describe("component HMR", () => {
     });
 
     hmrSubscription?.unsubscribe();
+  });
+
+  test("updates the props of a hot component whose root is a flow", async () => {
+    const hotId = `hmr-flow-test-${Date.now()}-${Math.random()}`;
+    const HotRow = createHotComponent<any>(hotId, (props) =>
+      cond(signal(true), () => h(Container, { x: props.item.x })) as any
+    );
+    const items = signal([{ id: 1, x: 1 }]);
+    const parent = await TestBed.createComponent(() =>
+      h(Container, {}, loop(items as any, (item: any) =>
+        h(Container, {}, h(HotRow, { item })), { track: (item: any) => item.id }) as any)
+    );
+    const row = () => (parent.componentInstance as any).children[0].children;
+    await vi.waitFor(() => expect(row()[0].x).toBe(1));
+
+    items.set([{ id: 1, x: 2 }]);
+
+    await vi.waitFor(() => {
+      expect(row().length).toBe(1);
+      expect(row()[0].x).toBe(2);
+    });
   });
 });

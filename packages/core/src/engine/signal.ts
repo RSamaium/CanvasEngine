@@ -5,7 +5,7 @@ import {
 } from "rxjs";
 import { isSignal } from "@signe/reactive";
 import type { Element } from "./reactive";
-import { destroyElement, isElementFrozen, waitForDependencies } from "./reactive";
+import { destroyElement, isElement, isElementFrozen, waitForDependencies } from "./reactive";
 import { isPromise } from "./utils";
 import { Tick } from "../directives/Scheduler";
 import { Container } from "../components";
@@ -82,7 +82,14 @@ const getHotComponentRegistry = (): Map<string, HotComponentRecord> => {
  * ```
  */
 export function mount(fn: (element: Element) => void) {
-  mountTracker?.(fn);
+  if (!mountTracker) {
+    console.warn(
+      "[CanvasEngine] mount() or tick() was called outside of a component setup and is ignored. " +
+      "Call it synchronously in the component function, before any await."
+    );
+    return;
+  }
+  mountTracker(fn);
 }
 
 /**
@@ -192,6 +199,12 @@ function createTrackedComponent<C extends ComponentFunction<any>>(
   const allMounts = new Set<MountCallback>();
   let allDefinePropSignals: Record<string, any> | null = null;
 
+  // A component can create another one during its setup: its own trackers are
+  // restored afterwards, so what it registers next is not lost.
+  const parentSubscriptionsTracker = currentSubscriptionsTracker;
+  const parentDefinePropsTracker = currentDefinePropsTracker;
+  const parentMountTracker = mountTracker;
+
   currentSubscriptionsTracker = (subscription) => {
     allSubscriptions.add(subscription);
   };
@@ -211,9 +224,9 @@ function createTrackedComponent<C extends ComponentFunction<any>>(
   try {
     component = componentFunction(props) as ReturnType<C>;
   } finally {
-    currentSubscriptionsTracker = null;
-    currentDefinePropsTracker = null;
-    mountTracker = null;
+    currentSubscriptionsTracker = parentSubscriptionsTracker;
+    currentDefinePropsTracker = parentDefinePropsTracker;
+    mountTracker = parentMountTracker;
   }
 
   const applyTrackedEffects = (element: Element) => {
@@ -284,7 +297,9 @@ export function createHotComponent<P>(
         let currentElement: Element | null = null;
 
         const patchElement = (target: Element, source: Element) => {
-          if (target.tag !== source.tag) {
+          // A root made of a flow (condition, loop, dependencies) or of several
+          // elements cannot be patched in place
+          if (!isElement(target) || !isElement(source) || target.tag !== source.tag) {
             return false;
           }
 
@@ -416,10 +431,28 @@ export function h<C extends ComponentFunction<any>>(
     }
 
     return new Observable(subscriber => {
-      waitForDependencies(props.dependencies).then(() => {
-        const el = _h(componentFunction, props, children);
-        subscriber.next(el);
-      });
+      let disposed = false;
+      waitForDependencies(props.dependencies).then(
+        () => {
+          if (disposed) return;
+          subscriber.next(_h(componentFunction, props, children));
+        },
+        (cause) => {
+          if (disposed) return;
+          if (props.fallback) {
+            subscriber.next(_h(props.fallback, { error: cause }, []));
+            return;
+          }
+          const name = (componentFunction as any)?.name || (componentFunction as any)?.tag || "anonymous";
+          const reason = cause instanceof Error ? cause.message : String(cause);
+          const error = new Error(`A dependency of the component "${name}" failed: ${reason}`);
+          (error as any).cause = cause;
+          subscriber.error(error);
+        }
+      );
+      return () => {
+        disposed = true;
+      };
     }) as any;
   }
   return _h(componentFunction, props, children);

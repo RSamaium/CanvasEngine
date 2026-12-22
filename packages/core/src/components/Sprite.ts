@@ -680,7 +680,13 @@ export class CanvasSprite extends DisplayObject(PixiSprite) {
     }
   }
 
-  update({ deltaRatio }) {
+  update(input: { deltaRatio?: number; deltaTime?: number } | { type: "reset"; value: { deltaRatio?: number; deltaTime?: number } }) {
+    // A custom tick signal can hold a plain number, which carries no timing
+    const payload: any = input && typeof input === "object" ? input : {};
+    const tick = "value" in payload ? payload.value ?? {} : payload;
+    const deltaRatio = typeof tick.deltaTime === "number"
+      ? tick.deltaTime * 60 / 1000
+      : tick.deltaRatio;
     // Block animation update if element is frozen
     const element = this.getElement();
     if (element && isElementFrozen(element)) {
