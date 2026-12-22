@@ -1,6 +1,10 @@
 {
   "name": "@canvasengine/compiler",
   "version": "2.5.1",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/RSamaium/CanvasEngine.git"
+  },
   "description": "",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

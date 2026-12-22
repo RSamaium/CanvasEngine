@@ -44,6 +44,11 @@ jobs:
     needs: tests
     runs-on: ubuntu-22.04
     if: github.ref == 'refs/heads/v2'
+    permissions:
+      contents: write
+      pull-requests: write
+      # npm trusted publishing (OIDC): no NPM_TOKEN needed
+      id-token: write
     steps:
       - uses: actions/checkout@v4
       - name: Install pnpm
@@ -53,7 +58,8 @@ jobs:
       - name: Use Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          # npm trusted publishing needs npm 11.5.1 or later, bundled with Node.js 24
+          node-version: 24
           cache: "pnpm"
       - name: Install dependencies
         run: pnpm install --no-frozen-lockfile
@@ -61,7 +67,7 @@ jobs:
         run: pnpm build
       - name: 📣 Create Release Pull Request or Publish to npm
         id: changesets
-        uses: changesets/action@v1
+        uses: changesets/action@63a615b9cd06ba9a3e6d13796c7fbcb080a60a0b # v1.8.0
         with:
           title: "chore(release): version packages 🦋"
           publish: pnpm publish:packages
@@ -69,7 +75,6 @@ jobs:
           commit: "chore(release): version packages 🦋 [skip ci]"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
       - name: Update Starter Package Versions
         if: steps.changesets.outputs.hasChangesets == 'true'
         run: |
