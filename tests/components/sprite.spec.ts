@@ -385,6 +385,16 @@ describe('Sprite Component', () => {
             vi.restoreAllMocks()
         })
 
+        test('releases its element when it is destroyed before being mounted', async () => {
+            const sprite = new CanvasSprite()
+            const release = vi.fn()
+
+            await sprite.onDestroy(null as any, release)
+
+            expect(release).toHaveBeenCalledOnce()
+            expect(sprite.destroyed).toBe(true)
+        })
+
         test('ignores play() on a destroyed sprite', async () => {
             const { sprite, params, flushLoads } = createSheetSprite()
 

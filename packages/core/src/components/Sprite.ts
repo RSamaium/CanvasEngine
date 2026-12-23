@@ -83,7 +83,7 @@ export class CanvasSprite extends DisplayObject(PixiSprite) {
   private time: number = 0;
   private frameIndex: number = 0;
   private animations: Map<string, AnimationDataFrames> = new Map();
-  private subscriptionTick: Subscription;
+  private subscriptionTick?: Subscription;
   private subscriptionSheet: Subscription[] = [];
   private sheetParams: any = {};
   private sheetCurrentAnimation: string = StandardAnimation.Stand;
@@ -518,7 +518,8 @@ export class CanvasSprite extends DisplayObject(PixiSprite) {
         this.trackedAssetIds.clear();
       }
       this.subscriptionSheet.forEach((sub) => sub.unsubscribe());
-      this.subscriptionTick.unsubscribe();
+      // Not set on a sprite never mounted, such as the ones of a loop item drawn only to update another one
+      this.subscriptionTick?.unsubscribe();
       if (this.currentAnimationContainer && this.parent instanceof Container) {
         this.parent.removeChild(this.currentAnimationContainer);
       }
