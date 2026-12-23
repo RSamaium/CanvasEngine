@@ -5,7 +5,6 @@ import {
   Assets,
   Container,
   Sprite as PixiSprite,
-  Rectangle,
   Texture,
 } from "pixi.js";
 import { Subscription } from "rxjs";
@@ -30,6 +29,7 @@ import { DisplayObjectProps } from "./types/DisplayObject";
 import { AnimatedSignal, isAnimatedSignal } from "../engine/animation";
 import { Layout } from '@pixi/layout';
 import { GlobalAssetLoader } from "../utils/GlobalAssetLoader";
+import { cutTexture } from "../utils/cutTexture";
 
 const log = console.log;
 
@@ -83,7 +83,7 @@ export class CanvasSprite extends DisplayObject(PixiSprite) {
   private time: number = 0;
   private frameIndex: number = 0;
   private animations: Map<string, AnimationDataFrames> = new Map();
-  private subscriptionTick: Subscription;
+  private subscriptionTick?: Subscription;
   private subscriptionSheet: Subscription[] = [];
   private sheetParams: any = {};
   private sheetCurrentAnimation: string = StandardAnimation.Stand;
@@ -241,10 +241,7 @@ export class CanvasSprite extends DisplayObject(PixiSprite) {
           );
         }
         frames[i].push(
-          new Texture({
-            source: texture.source,
-            frame: new Rectangle(rectX, rectY, spriteWidth, spriteHeight),
-          })
+          cutTexture(texture.source, rectX, rectY, spriteWidth, spriteHeight)
         );
       }
     }
@@ -500,10 +497,7 @@ export class CanvasSprite extends DisplayObject(PixiSprite) {
       const { x, y, width, height } = props.rectangle?.value ?? props.rectangle;
       const texture = await setTexture(this.fullProps.image);
       if (texture) {
-        this.texture = new Texture({
-          source: texture.source,
-          frame: new Rectangle(x, y, width, height),
-        });
+        this.texture = cutTexture(texture.source, x, y, width, height);
       }
     }
 
@@ -524,7 +518,8 @@ export class CanvasSprite extends DisplayObject(PixiSprite) {
         this.trackedAssetIds.clear();
       }
       this.subscriptionSheet.forEach((sub) => sub.unsubscribe());
-      this.subscriptionTick.unsubscribe();
+      // Not set on a sprite never mounted, such as the ones of a loop item drawn only to update another one
+      this.subscriptionTick?.unsubscribe();
       if (this.currentAnimationContainer && this.parent instanceof Container) {
         this.parent.removeChild(this.currentAnimationContainer);
       }
