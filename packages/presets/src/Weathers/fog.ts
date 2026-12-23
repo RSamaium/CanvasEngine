@@ -1,4 +1,5 @@
 import { GlProgram } from "pixi.js";
+import { WEATHER_WORLD_UNIT } from "./world";
 
 export function createFogShader(): GlProgram {
   const vertexSrc = /* glsl */ `
@@ -17,12 +18,12 @@ export function createFogShader(): GlProgram {
   `;
 
   const fragmentSrc = /* glsl */ `
-    precision mediump float;
+    precision highp float;
     in vec2 vUV;
     out vec4 finalColor;
 
     uniform float uTime;
-    uniform vec2  uResolution;
+    uniform vec2  uViewSize;
     uniform float uSpeed;
     uniform float uScale;
     uniform float uDensity;
@@ -63,16 +64,8 @@ export function createFogShader(): GlProgram {
     }
 
     void main() {
-      vec2 safeResolution = max(uResolution, vec2(1.0));
-      vec2 rawUv = vUV;
-      vec2 uv = rawUv;
-      float aspect = safeResolution.x / safeResolution.y;
-      uv.x *= aspect;
-      vec2 viewportShift = vec2(
-        (uViewportOrigin.x / safeResolution.x) * aspect,
-        uViewportOrigin.y / safeResolution.y
-      );
-      vec2 worldUv = uv + viewportShift;
+      // Counted in world pixels: the pattern stays on the ground when the camera moves or zooms.
+      vec2 worldUv = (vUV * max(uViewSize, vec2(1.0)) + uViewportOrigin) / ${WEATHER_WORLD_UNIT}.0;
 
       float normalizedDensity = uDensity;
       if (normalizedDensity > 4.0) {
@@ -156,7 +149,7 @@ export function createCloudShader(): GlProgram {
     out vec4 finalColor;
 
     uniform float uTime;
-    uniform vec2  uResolution;
+    uniform vec2  uViewSize;
     uniform float uSpeed;
     uniform float uScale;
     uniform float uDensity;
@@ -243,15 +236,8 @@ export function createCloudShader(): GlProgram {
     }
 
     void main() {
-      vec2 safeResolution = max(uResolution, vec2(1.0));
-      vec2 uv = vUV;
-      float aspect = safeResolution.x / safeResolution.y;
-      uv.x *= aspect;
-      vec2 viewportShift = vec2(
-        (uViewportOrigin.x / safeResolution.x) * aspect,
-        uViewportOrigin.y / safeResolution.y
-      );
-      vec2 worldUv = uv + viewportShift;
+      // Counted in world pixels: the pattern stays on the ground when the camera moves or zooms.
+      vec2 worldUv = (vUV * max(uViewSize, vec2(1.0)) + uViewportOrigin) / ${WEATHER_WORLD_UNIT}.0;
 
       float normalizedDensity = uDensity;
       if (normalizedDensity > 4.0) {
