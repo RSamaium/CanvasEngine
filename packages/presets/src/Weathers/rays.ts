@@ -28,7 +28,7 @@ export function createRaysShader(): GlProgram {
     out vec4 finalColor;
 
     uniform float uTime;
-    uniform vec2  uResolution;
+    uniform vec2  uViewSize;
     uniform float uSpeed;
     uniform float uSunIntensity;
     uniform vec2  uSunDirection;
@@ -56,7 +56,7 @@ export function createRaysShader(): GlProgram {
     }
 
     void main() {
-      vec2 safeResolution = max(uResolution, vec2(1.0));
+      vec2 safeResolution = max(uViewSize, vec2(1.0));
       float aspect = safeResolution.x / safeResolution.y;
       vec2 p = vec2(vUV.x * aspect, vUV.y);
       vec2 center = vec2(aspect * 0.5, 0.5);
