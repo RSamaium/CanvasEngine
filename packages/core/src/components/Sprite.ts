@@ -5,7 +5,6 @@ import {
   Assets,
   Container,
   Sprite as PixiSprite,
-  Rectangle,
   Texture,
 } from "pixi.js";
 import { Subscription } from "rxjs";
@@ -30,6 +29,7 @@ import { DisplayObjectProps } from "./types/DisplayObject";
 import { AnimatedSignal, isAnimatedSignal } from "../engine/animation";
 import { Layout } from '@pixi/layout';
 import { GlobalAssetLoader } from "../utils/GlobalAssetLoader";
+import { cutTexture } from "../utils/cutTexture";
 
 const log = console.log;
 
@@ -241,10 +241,7 @@ export class CanvasSprite extends DisplayObject(PixiSprite) {
           );
         }
         frames[i].push(
-          new Texture({
-            source: texture.source,
-            frame: new Rectangle(rectX, rectY, spriteWidth, spriteHeight),
-          })
+          cutTexture(texture.source, rectX, rectY, spriteWidth, spriteHeight)
         );
       }
     }
@@ -500,10 +497,7 @@ export class CanvasSprite extends DisplayObject(PixiSprite) {
       const { x, y, width, height } = props.rectangle?.value ?? props.rectangle;
       const texture = await setTexture(this.fullProps.image);
       if (texture) {
-        this.texture = new Texture({
-          source: texture.source,
-          frame: new Rectangle(x, y, width, height),
-        });
+        this.texture = cutTexture(texture.source, x, y, width, height);
       }
     }
 

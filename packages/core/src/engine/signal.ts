@@ -33,6 +33,11 @@ export let currentSubscriptionsTracker: ((subscription: Subscription) => void) |
 export let currentDefinePropsTracker: ((signals: Record<string, any>) => void) | null = null;
 export let mountTracker: MountFunction | null = null;
 
+type ReactiveStore = { currentSubscriptionsTracker: ((subscription: Subscription) => void) | null };
+
+/** The store @signe/reactive keeps on the global object, shared by all its copies. */
+const getReactiveStore = (): ReactiveStore | undefined => (globalThis as any).__REACTIVE_STORE__;
+
 const getHotComponentRegistry = (): Map<string, HotComponentRecord> => {
   const hotGlobal = globalThis as any;
   if (!hotGlobal.__CANVAS_ENGINE_HOT_COMPONENTS__) {
@@ -182,13 +187,17 @@ function createTrackedComponent<C extends ComponentFunction<any>>(
 
   // A component can create another one during its setup: its own trackers are
   // restored afterwards, so what it registers next is not lost.
+  const reactiveStore = getReactiveStore();
   const parentSubscriptionsTracker = currentSubscriptionsTracker;
+  const parentReactiveTracker = reactiveStore?.currentSubscriptionsTracker ?? null;
   const parentDefinePropsTracker = currentDefinePropsTracker;
   const parentMountTracker = mountTracker;
 
   currentSubscriptionsTracker = (subscription) => {
     allSubscriptions.add(subscription);
   };
+  // `computed()` and `effect()` report their subscription to the store of @signe/reactive
+  if (reactiveStore) reactiveStore.currentSubscriptionsTracker = currentSubscriptionsTracker;
 
   currentDefinePropsTracker = (signals) => {
     allDefinePropSignals = {
@@ -206,6 +215,7 @@ function createTrackedComponent<C extends ComponentFunction<any>>(
     component = componentFunction(props) as ReturnType<C>;
   } finally {
     currentSubscriptionsTracker = parentSubscriptionsTracker;
+    if (reactiveStore) reactiveStore.currentSubscriptionsTracker = parentReactiveTracker;
     currentDefinePropsTracker = parentDefinePropsTracker;
     mountTracker = parentMountTracker;
   }
