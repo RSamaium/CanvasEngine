@@ -12,7 +12,7 @@
   "license": "MIT",
   "type": "module",
   "dependencies": {
-    "canvasengine": "2.7.0",
+    "canvasengine": "2.7.1",
     "pixi.js": "^8.19.0"
   },
   "devDependencies": {

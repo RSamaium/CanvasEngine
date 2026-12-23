@@ -1,5 +1,15 @@
 # @canvasengine/presets
 
+## 2.6.2
+
+### Patch Changes
+
+- a724985: DayNightCycle: the lights stay on their place when the map is smaller than the screen, or when the camera goes past an edge of the map. They were counted from the corner of the filtered area, which starts where the map starts.
+- bba55bd: Tilemap: draw the tiles at the right place inside a Pixi render group, such as the world of a `Viewport`. The transform of the group was applied twice.
+- 58d6a37: Weather: fog, clouds and snow stay on the ground when the camera of a `Viewport` moves or zooms. The size of the view given to the shaders had the name of a global uniform of PixiJS (`uResolution`), which replaced it with the size of the screen: once zoomed, the pattern slid against the map. The pattern is now counted in world pixels, so it also keeps its size at every zoom.
+- Updated dependencies [bba55bd]
+  - @canvasengine/tilemap@5.0.3
+
 ## 2.6.1
 
 ### Patch Changes
