@@ -9,9 +9,33 @@
     "@canvasengine/testing": "2.4.1",
     "@canvasengine/tiled": "2.4.1",
     "@canvasengine/tilemap": "5.0.2",
-    "sample": "1.0.0"
+    "sample": "1.0.0",
+    "@canvasengine/agent": "2.6.0"
   },
   "changesets": [
-    "canvasengine-v3"
+    "add-license-files",
+    "agent-package",
+    "canvasengine-v3",
+    "core-reliability-fixes",
+    "day-night-small-world",
+    "frozen-child-animations",
+    "gamepad-axis-threshold",
+    "gamepad-diagonal",
+    "joystick-and-button-touches",
+    "keyboard-diagonal",
+    "large-sheets",
+    "layout-idle",
+    "lazy-components",
+    "loop-track-events",
+    "loop-track-nested-children",
+    "nested-flow-order",
+    "numeric-text-props",
+    "reactive-texts-and-shapes",
+    "release-component-subscriptions",
+    "signe-reactive-3-2-1",
+    "sprite-reset-tick-timing",
+    "tilemap-render-group",
+    "viewport-render-group",
+    "weather-on-the-map"
   ]
 }
