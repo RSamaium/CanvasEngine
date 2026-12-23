@@ -67,6 +67,19 @@ describe('GamepadControls', () => {
         expect(action).not.toHaveBeenCalled();
     });
 
+    test('gives its axis threshold to joypad.js, and keeps the other settings', () => {
+        const set = vi.fn();
+        Object.assign(joypad, { set, settings: { axisMovementThreshold: 0.8, vibration: 'soft' } });
+        const controls = new GamepadControls();
+        controls.setInputs({ gamepad: { enabled: true } } as any);
+        controls.start();
+        expect(set).toHaveBeenLastCalledWith({ axisMovementThreshold: 0.5, vibration: 'soft' });
+
+        controls.updateGamepadConfig({ axisThreshold: 0.3 });
+        expect(set).toHaveBeenLastCalledWith({ axisMovementThreshold: 0.3, vibration: 'soft' });
+        controls.destroy();
+    });
+
     test('unsubscribes every joypad.js subscription it made', () => {
         const controls = new GamepadControls();
         controls.setInputs({ action: { bind: 'space' }, gamepad: { enabled: true } } as any);
