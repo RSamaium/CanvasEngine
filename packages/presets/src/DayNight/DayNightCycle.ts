@@ -30,7 +30,8 @@ const fragmentShader = /* glsl */ `
   void main() {
     vec4 source = texture(uTexture, vTextureCoord);
     vec3 albedo = source.rgb;
-    vec2 fragPx = vTextureCoord * uInputSize.xy;
+    // In screen pixels: the filtered area starts where the content starts, not at the corner of the screen.
+    vec2 fragPx = vTextureCoord * uInputSize.xy + uOutputFrame.xy;
 
     // Time-of-day grading: desaturate, then tint and darken with the ambient light.
     float luma = dot(albedo, vec3(0.299, 0.587, 0.114));
@@ -59,7 +60,7 @@ const fragmentShader = /* glsl */ `
     vec3 lit = albedo * received * 1.3;
     vec3 result = graded + lit + glow * 0.75;
 
-    vec2 uv = fragPx / max(uOutputFrame.zw, vec2(1.0));
+    vec2 uv = (fragPx - uOutputFrame.xy) / max(uOutputFrame.zw, vec2(1.0));
     float edge = length((uv - 0.5) * vec2(1.15, 1.0));
     result *= 1.0 - uVignette * smoothstep(0.32, 0.85, edge);
 
@@ -71,7 +72,6 @@ const fragmentShader = /* glsl */ `
 `;
 
 type ReactiveValue<T> = T | (() => T);
-type BoundsLike = { x: number; y: number; width: number; height: number };
 
 export interface DayNightCycleProps {
   /** Hour of the day, `0` to `24`. Pass a game clock `time` signal. */
@@ -164,12 +164,8 @@ export function DayNightCycle(options: DayNightCycleProps) {
     };
   });
 
-  const visibleOrigin = (): { bounds: BoundsLike | null; originX: number; originY: number; zoom: number } => {
-    const bounds: BoundsLike | null = viewport?.getVisibleBounds?.() ?? null;
-    if (!bounds || !viewport?.toScreen) return { bounds, originX: 0, originY: 0, zoom: 1 };
-    const origin = viewport.toScreen(bounds.x, bounds.y);
-    return { bounds, originX: origin.x, originY: origin.y, zoom: viewport.scale?.x ?? 1 };
-  };
+  const toScreen = (x: number, y: number): { x: number; y: number } =>
+    viewport?.toScreen ? viewport.toScreen(x, y) : target.toGlobal({ x, y });
 
   tick(() => {
     if (!uniforms) return;
@@ -186,21 +182,13 @@ export function DayNightCycle(options: DayNightCycleProps) {
 
     const lights = read(props.lights) ?? [];
     const count = Math.min(lights.length, MAX_DAY_NIGHT_LIGHTS);
-    const { bounds, originX, originY, zoom } = visibleOrigin();
+    const zoom = viewport?.scale?.x ?? 1;
     lightsData.fill(0);
 
     for (let i = 0; i < count; i++) {
       const light = lights[i];
       const level = lightLevel(light, i, hour, lighting.lights, realTime);
-      const worldX = Number(read(light.x)) || 0;
-      const worldY = Number(read(light.y)) || 0;
-      let x = worldX;
-      let y = worldY;
-      if (bounds && viewport?.toScreen) {
-        const point = viewport.toScreen(worldX, worldY);
-        x = point.x - originX;
-        y = point.y - originY;
-      }
+      const { x, y } = toScreen(Number(read(light.x)) || 0, Number(read(light.y)) || 0);
       const radius = (light.radius ?? 160) * zoom;
       const base = i * 4;
       lightsData[base] = x;
