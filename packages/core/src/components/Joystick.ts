@@ -67,6 +67,8 @@ export function Joystick(opts: JoystickSettings = {}) {
   const innerAlphaStandby = 0.5;
 
   let dragging = false;
+  // The finger that holds the stick: another one, on a button, must not move or release it
+  let pointerId: number | undefined;
   let power = 0;
 
   const innerPositionX = signal(centerPosition.x);
@@ -102,7 +104,9 @@ export function Joystick(opts: JoystickSettings = {}) {
   }
 
   function handleDragStart(event: any) {
+    if (dragging) return;
     dragging = true;
+    pointerId = event?.pointerId;
     innerAlpha.set(1);
     settings.onStart?.();
     
@@ -120,8 +124,8 @@ export function Joystick(opts: JoystickSettings = {}) {
     }
   }
 
-  function handleDragEnd() {
-    if (!dragging) return;
+  function handleDragEnd(event?: any) {
+    if (!dragging || event?.pointerId !== pointerId) return;
     innerPositionX.set(centerPosition.x);
     innerPositionY.set(centerPosition.y);
     dragging = false;
@@ -143,7 +147,7 @@ export function Joystick(opts: JoystickSettings = {}) {
   }
 
   function handleDragMove(event: any) {
-    if (dragging == false) {
+    if (!dragging || event.pointerId !== pointerId) {
       return;
     }
 
@@ -261,7 +265,9 @@ export function Joystick(opts: JoystickSettings = {}) {
       pointerdown: handleDragStart,
       pointerup: handleDragEnd,
       pointerupoutside: handleDragEnd,
-      pointermove: handleDragMove,
+      // The thumb leaves the circle all the time: follow it everywhere until it is lifted
+      globalpointermove: handleDragMove,
+      pointercancel: handleDragEnd,
     },
     outerElement,
     innerElement,

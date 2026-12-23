@@ -255,6 +255,14 @@ export function Button(props: ButtonProps) {
     }
   });
 
+  // Set while the pointer holds the control
+  let releaseControl: (() => unknown) | undefined;
+  const endControl = async () => {
+    const release = releaseControl;
+    releaseControl = undefined;
+    await release?.();
+  };
+
   // Event handlers
   const eventHandlers = {
     pointerenter: (event: FederatedPointerEvent) => {
@@ -277,6 +285,7 @@ export function Button(props: ButtonProps) {
         const controls = getControls();
         const name = controlName();
         if (controls && name && controls.applyControl) {
+          releaseControl = () => controls.applyControl(name, false);
           await controls.applyControl(name, true);
         }
       }
@@ -285,25 +294,16 @@ export function Button(props: ButtonProps) {
       if (!disabled() && isPressed()) {
         isPressed.set(false);
         props.pressUp?.(event);
-
-        // Apply control release if controls and controlName are provided
-        const controls = getControls();
-        const name = controlName();
-        if (controls && name && controls.applyControl) {
-          await controls.applyControl(name, false);
-        }
       }
+      await endControl();
     },
+    // The finger slid off the button before it was lifted
+    pointerupoutside: endControl,
+    pointercancel: endControl,
     pointertap: async (event: FederatedPointerEvent) => {
       if (!disabled()) {
+        // The control was already pressed and released with the pointer: again here, one touch would count twice
         props.click?.(event);
-
-        // Apply control if controls and controlName are provided (press and release)
-        const controls = getControls();
-        const name = controlName();
-        if (controls && name && controls.applyControl) {
-          await controls.applyControl(name);
-        }
       }
     }
   };
