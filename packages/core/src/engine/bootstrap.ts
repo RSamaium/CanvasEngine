@@ -3,6 +3,7 @@ import { Observable, Subscription } from "rxjs";
 import { ComponentFunction, h } from "./signal";
 import { useProps } from '../hooks/useProps';
 import { configureTeardown, registerAllComponents, registerComponent, type TeardownOptions } from './reactive';
+import { installLayoutIdlePatch } from './layoutIdlePatch';
 import { installLayoutVisibilityPatch } from './layoutVisibilityPatch';
 import { ensureYoga } from './yoga';
 
@@ -83,9 +84,10 @@ export const bootstrapCanvas = async (rootElement: HTMLElement | null, canvas: C
     layout?: { throttle?: number };
   }).layout;
   if (enableLayout !== false) {
-    await import('@pixi/layout');
+    const layoutModule = await import('@pixi/layout');
     await ensureYoga();
     installLayoutVisibilityPatch();
+    installLayoutIdlePatch(layoutModule);
   }
   
   // Handle component registration
