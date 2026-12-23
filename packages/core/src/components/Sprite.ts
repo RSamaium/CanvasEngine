@@ -29,7 +29,7 @@ import { DisplayObjectProps } from "./types/DisplayObject";
 import { AnimatedSignal, isAnimatedSignal } from "../engine/animation";
 import { Layout } from '@pixi/layout';
 import { GlobalAssetLoader } from "../utils/GlobalAssetLoader";
-import { cutTexture } from "../utils/cutTexture";
+import { cutTexture, getMaxTextureSize } from "../utils/cutTexture";
 
 const log = console.log;
 
@@ -241,7 +241,7 @@ export class CanvasSprite extends DisplayObject(PixiSprite) {
           );
         }
         frames[i].push(
-          cutTexture(texture.source, rectX, rectY, spriteWidth, spriteHeight)
+          cutTexture(texture.source, rectX, rectY, spriteWidth, spriteHeight, getMaxTextureSize(this.renderer))
         );
       }
     }
@@ -497,7 +497,7 @@ export class CanvasSprite extends DisplayObject(PixiSprite) {
       const { x, y, width, height } = props.rectangle?.value ?? props.rectangle;
       const texture = await setTexture(this.fullProps.image);
       if (texture) {
-        this.texture = cutTexture(texture.source, x, y, width, height);
+        this.texture = cutTexture(texture.source, x, y, width, height, getMaxTextureSize(this.renderer));
       }
     }
 
