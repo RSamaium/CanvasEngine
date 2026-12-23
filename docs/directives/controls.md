@@ -201,6 +201,7 @@ const controls = signal({
       'left': 'left',
       'right': 'right'
     },
+    axisThreshold: 0.5, // How far an axis must be pushed to count, from 0 to 1 (default: 0.5)
     moveInterval: 400, // Movement repeat interval in ms (default: 400)
     onConnect: () => console.log('Gamepad connected!'), // Optional callback
     onDisconnect: () => console.log('Gamepad disconnected!'), // Optional callback
@@ -226,6 +227,8 @@ Analog stick movements are mapped to direction controls:
 - `bottom` → `down`
 - `left` → `left`
 - `right` → `right`
+
+Only the left stick moves. Pushed in a corner, it holds two directions at once, for example `up` and `left`. An axis counts once it is pushed past `axisThreshold`.
 
 ### Using Joystick Power/Intensity
 

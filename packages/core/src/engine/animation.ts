@@ -32,7 +32,9 @@ export interface AnimatedSignal<T> extends Omit<WritableSignal<T>, 'set'> {
   set: (newValue: T, options?: AnimateOptions<T>) => Promise<void>;
   animatedState: WritableSignal<AnimatedState<T>>;
   update: (updater: (value: T) => T) => void;
+  /** Stops the running animation where it is. */
   pause: () => void;
+  /** Continues the paused animation, with its own options and for the time it had left. */
   resume: () => void;
 }
 
@@ -125,6 +127,8 @@ export function animatedSignal<T>(initialValue: T, options: AnimateOptions<T> = 
   const DEFAULT_DURATION = 20;
   let animation: { stop: () => void } | null = null;
   let isPaused = false;
+  // The animation that has not reached its end yet, running or paused
+  let unfinished: { start: (progress: number) => void; progress: number } | null = null;
 
   const publicSignal = signal(initialValue);
   const privateSignal = signal(state);
@@ -142,6 +146,11 @@ export function animatedSignal<T>(initialValue: T, options: AnimateOptions<T> = 
       return privateSignal();
     }
     
+    // Stop any running animation
+    animation?.stop();
+    animation = null;
+    unfinished = null;
+
     const prevState = privateSignal();
     const newState: AnimatedState<T> = {
       current: prevState.current,
@@ -150,12 +159,6 @@ export function animatedSignal<T>(initialValue: T, options: AnimateOptions<T> = 
     };
 
     privateSignal.set(newState);
-
-    // Stop any running animation
-    if (animation) {
-      animation.stop();
-      animation = null;
-    }
 
     isPaused = false;
     const mergedConfig = { ...options, ...animationConfig };
@@ -167,27 +170,36 @@ export function animatedSignal<T>(initialValue: T, options: AnimateOptions<T> = 
     const endValue = newValue;
 
     const onCompleteCb = animationConfig.onComplete ?? options.onComplete;
-    
 
-    animation = animatePopmotion({
-      from: startValue as any,
-      to: endValue as any,
-      duration,
-      ease,
-      
-      onUpdate: (value: any) => {
-        if (isPaused) return;
-        const nextValue = value as T;
-        privateSignal.update(s => ({ ...s, current: nextValue }));
-        mergedConfig.onUpdate?.(nextValue);
-        animationConfig.onUpdate?.(nextValue);
+    const run = {
+      progress: 0,
+      start: (progress: number) => {
+        animation = animatePopmotion({
+          from: startValue as any,
+          to: endValue as any,
+          duration,
+          elapsed: progress * duration,
+          ease: (t: number) => {
+            run.progress = t;
+            return ease(t);
+          },
+          onUpdate: (value: any) => {
+            if (isPaused) return;
+            const nextValue = value as T;
+            privateSignal.update(s => ({ ...s, current: nextValue }));
+            mergedConfig.onUpdate?.(nextValue);
+            animationConfig.onUpdate?.(nextValue);
+          },
+          onComplete: () => {
+            if (unfinished === run) unfinished = null;
+            privateSignal.update(s => ({ ...s, current: endValue }));
+            onCompleteCb?.();
+          }
+        });
       },
-      onComplete: () => {
-        privateSignal.update(s => ({ ...s, current: endValue }));
-        onCompleteCb?.();
-      }
-    });
-     
+    };
+    unfinished = run;
+    run.start(0);
   }
 
   const fn = function() {
@@ -229,10 +241,7 @@ export function animatedSignal<T>(initialValue: T, options: AnimateOptions<T> = 
   fn.resume = () => {
     if (!isPaused) return;
     isPaused = false;
-    const currentState = privateSignal();
-    if (currentState.current !== currentState.end) {
-      animatedSignal(currentState.end, options);
-    }
+    unfinished?.start(unfinished.progress);
   }
 
   return fn as any
