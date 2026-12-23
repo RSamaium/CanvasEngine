@@ -37,7 +37,10 @@ export interface GamepadConfig {
     axisMapping?: {
         [axisDirection: string]: string; // e.g., 'top' -> 'up'
     };
-    /** Threshold for axis movement detection (default: 0.5) */
+    /**
+     * How far an axis of the left stick must be pushed to count, from 0 to 1 (default: 0.5).
+     * Pushed in a corner, the stick holds two directions.
+     */
     axisThreshold?: number;
     /** Interval in milliseconds for repeating movement actions (default: 400) */
     moveInterval?: number;
@@ -122,6 +125,7 @@ export class GamepadControls extends ControlsBase {
     private connectCallbacks: Array<() => void> = [];
     private disconnectCallbacks: Array<() => void> = [];
     private currentPower: number = 0;
+    private activeGamepad: any = null;
     private joypadSubscriptions: Array<{ unsubscribe?: () => void } | undefined> = [];
     private lastStepAt: { [direction: string]: number } = {};
 
@@ -221,6 +225,8 @@ export class GamepadControls extends ControlsBase {
         
         // Reset states
         this.gamepadMoving = false;
+        this.releaseDirections();
+        this.activeGamepad = null;
         this.gamepadDirections = {};
         this.gamepadAxisDate = 0;
         this.currentPower = 0;
@@ -256,7 +262,18 @@ export class GamepadControls extends ControlsBase {
     }
 
     /**
+     * Position of the left stick of the gamepad in use. The right stick moves nothing.
+     */
+    private readLeftStick(): { x: number; y: number } | null {
+        const axes = this.activeGamepad?.axes;
+        return axes ? { x: axes[0] || 0, y: axes[1] || 0 } : null;
+    }
+
+    /**
      * Handle gamepad axis movement event
+     * 
+     * joypad.js sends one event for each axis pushed past the threshold, on every frame.
+     * The two axes of the left stick are read together, so that a diagonal keeps two directions.
      * 
      * @param e - Axis move event from joypad.js
      */
@@ -264,50 +281,53 @@ export class GamepadControls extends ControlsBase {
         if (!this.gamepadEnabled || !this.gamepadConfig.enabled) return;
         if (this.stop) return;
 
+        const { axis, gamepad, directionOfMovement } = e.detail;
+        // Not `stickMoved`: joypad.js gives a wrong name on a gamepad that does not have 4 axes
+        if (axis > 1) return;
+        if (gamepad) this.activeGamepad = gamepad;
+
+        const moved: string[] = [];
+        const stick = this.readLeftStick();
+        if (stick) {
+            // In a corner, the event of the horizontal axis has already handled both on this frame
+            const sentFrom = this.joypad?.settings?.axisMovementThreshold ?? 0;
+            if (axis === 1 && Math.abs(stick.x) > sentFrom) return;
+
+            const threshold = this.gamepadConfig.axisThreshold ?? 0.5;
+            if (Math.abs(stick.x) > threshold) moved.push(stick.x < 0 ? 'left' : 'right');
+            if (Math.abs(stick.y) > threshold) moved.push(stick.y < 0 ? 'top' : 'bottom');
+        } else {
+            moved.push(directionOfMovement);
+        }
+        if (!moved.length) return;
+
         this.gamepadMoving = true;
         this.gamepadAxisDate = Date.now();
 
-        let direction = e.detail.directionOfMovement;
+        // Map joypad directions to control directions
         const axisMapping = this.gamepadConfig.axisMapping || DEFAULT_AXIS_MAPPING;
-
-        // Map joypad direction to control direction
-        if (direction === 'top') direction = axisMapping['top'] || 'up';
-        else if (direction === 'bottom') direction = axisMapping['bottom'] || 'down';
-        else if (direction === 'left') direction = axisMapping['left'] || 'left';
-        else if (direction === 'right') direction = axisMapping['right'] || 'right';
-
-        // Calculate power/intensity from axis values
-        // Get the first connected gamepad instance
-        if (this.joypad && this.joypad.instances) {
-            const gamepadInstances = Object.values(this.joypad.instances) as any[];
-            if (gamepadInstances.length > 0) {
-                const gamepad = gamepadInstances[0];
-                // Get axes values (axes 0-1 for left stick, 2-3 for right stick)
-                // We'll use the left stick by default (axes 0 and 1)
-                const axisX = gamepad.axes?.[0] || 0;
-                const axisY = gamepad.axes?.[1] || 0;
-                // Calculate power as magnitude of the vector
-                this.currentPower = Math.min(1, Math.sqrt(axisX * axisX + axisY * axisY));
-            }
+        const directions: { [direction: string]: boolean } = {};
+        for (const direction of moved) {
+            directions[axisMapping[direction] || DEFAULT_AXIS_MAPPING[direction]] = true;
         }
 
-        // Update active directions
-        this.gamepadDirections = {
-            [direction]: true
-        };
-
-        // Release other directions
-        const allDirections = ['up', 'down', 'left', 'right'];
-        for (const dir of allDirections) {
-            if (!this.gamepadDirections[dir]) {
-                this.applyControl(dir, false).catch(() => {
-                    // Ignore errors
-                });
-            }
-        }
+        this.releaseDirections(directions);
+        this.gamepadDirections = directions;
 
         // Trigger movement with power
         this.processGamepadMovement();
+    }
+
+    /**
+     * Release the directions held by the stick, except the ones that stay pushed
+     */
+    private releaseDirections(kept: { [direction: string]: boolean } = {}): void {
+        for (const direction in this.gamepadDirections) {
+            if (kept[direction]) continue;
+            this.applyControl(direction, false).catch(() => {
+                // Ignore errors
+            });
+        }
     }
 
     /**
@@ -318,16 +338,9 @@ export class GamepadControls extends ControlsBase {
         if (!this.gamepadMoving) return;
         if (this.stop) return;
 
-        // Update current power from gamepad axes if available
-        if (this.joypad && this.joypad.instances) {
-            const gamepadInstances = Object.values(this.joypad.instances) as any[];
-            if (gamepadInstances.length > 0) {
-                const gamepad = gamepadInstances[0];
-                const axisX = gamepad.axes?.[0] || 0;
-                const axisY = gamepad.axes?.[1] || 0;
-                this.currentPower = Math.min(1, Math.sqrt(axisX * axisX + axisY * axisY));
-            }
-        }
+        // How far the stick is pushed, whatever its direction
+        const stick = this.readLeftStick();
+        if (stick) this.currentPower = Math.min(1, Math.hypot(stick.x, stick.y));
 
         const now = Date.now();
         for (const direction in this.gamepadDirections) {
@@ -364,15 +377,10 @@ export class GamepadControls extends ControlsBase {
         // Stop movements if no axis input for 100ms
         const now = Date.now();
         if (now - this.gamepadAxisDate > 100 && this.gamepadMoving) {
-            const allDirections = ['up', 'down', 'left', 'right'];
             this.lastStepAt = {};
-            for (const dir of allDirections) {
-                this.gamepadDirections = {};
-                this.gamepadMoving = false;
-                this.applyControl(dir, false).catch(() => {
-                    // Ignore errors
-                });
-            }
+            this.gamepadMoving = false;
+            this.releaseDirections();
+            this.gamepadDirections = {};
         }
     }
 
