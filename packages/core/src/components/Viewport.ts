@@ -64,6 +64,9 @@ export class CanvasViewport extends DisplayObject(Container) {
         }
         // @ts-ignore
         this.viewport = new PixiViewport(defaultOptions)
+        // The camera moves the whole world. As a render group, the world keeps its own positions, and Pixi
+        // recomputes the transform of the camera only, not those of the thousands of elements of a map.
+        this.viewport.enableRenderGroup()
         super.addChild(this.viewport)
 
         this.#mask = new Graphics()
