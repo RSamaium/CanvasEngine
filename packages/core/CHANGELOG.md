@@ -1,5 +1,25 @@
 # canvasengine
 
+## 2.7.1
+
+### Patch Changes
+
+- 91ac875: Freeze: an `animatedSignal` of a child of a frozen container ends after the container is unfrozen. It stayed at the value it had during the freeze. An animation resumed after a pause also keeps the options given to `set()`: it continues for the time it had left, and its promise is resolved.
+- b9f12b9: Gamepad: `axisThreshold` is applied. The stick was ignored below 0.8 whatever its value, so a stick pushed in a corner did nothing.
+- 91ac875: Gamepad: the left stick pushed in a corner holds two directions, such as `up` and `left`, instead of one cancelling the other. The right stick no longer moves the character, and a gamepad unplugged while a direction is held releases it.
+- b48d952: Touch controls: the `Joystick` follows the finger that holds it outside of its circle, and another finger on a button no longer moves or releases it. A `Button` with a `controlName` presses its control once for one touch, instead of twice, and releases it when the finger is lifted outside of the button.
+- 43ae4bf: A spritesheet larger than the graphics card accepts (4096 px on some phones) is drawn from smaller parts, instead of black.
+- 562806c: The layout pass made before each render no longer visits the whole scene: it looks at the elements that have a layout, and visits the scene only when one of them changed.
+- a36566e: Free the memory of destroyed components:
+
+  - the `computed()` and `effect()` created in the setup of a component are released when it is destroyed. They kept running, and kept the component in memory for as long as a signal they read.
+  - the frames of a spritesheet are cut once for all the sprites that show it, instead of once per sprite and never freed.
+  - a sprite destroyed before it was mounted, such as those of a tracked loop item drawn again, no longer throws `Cannot read properties of undefined (reading 'unsubscribe')`, which kept it in memory.
+
+- 8eaa861: Viewport: the world is now a Pixi render group. Moving the camera no longer recomputes the transform of every element of the map, which makes scrolling on large maps cheaper. Nothing to change in the components.
+
+  If you display tiles (`TiledMap`, `CompositeTileLayer`), update `@canvasengine/presets` too: with `@canvasengine/tilemap` 5.0.2 or older, the tiles move twice as much as the camera.
+
 ## 2.7.0
 
 ### Minor Changes
