@@ -12,11 +12,12 @@
   "license": "MIT",
   "type": "module",
   "dependencies": {
-    "canvasengine": "2.6.0",
+    "canvasengine": "3.0.0-next.1",
     "pixi.js": "^8.23.0"
   },
   "devDependencies": {
     "vite": "^8.0.10",
-    "@canvasengine/compiler": "2.5.0"
+    "@canvasengine/compiler": "3.0.0-next.1",
+    "@canvasengine/agent": "3.0.0-next.1"
   }
 }

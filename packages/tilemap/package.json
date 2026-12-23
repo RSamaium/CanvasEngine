@@ -1,6 +1,6 @@
 {
   "name": "@canvasengine/tilemap",
-  "version": "5.0.2",
+  "version": "5.0.3-next.0",
   "description": "A low-level, optimized rectangular tilemap implementation for PixiJS (CanvasEngine fork of pixijs/tilemap).",
   "author": "Ivan Popelyshev",
   "contributors": [

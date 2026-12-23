@@ -1,5 +1,51 @@
 # canvasengine
 
+## 3.0.0-next.1
+
+### Minor Changes
+
+- 5165b1c: Add `@canvasengine/agent`, a remote control for CanvasEngine games. An AI agent (through MCP or WebMCP), a Vitest test or the console can read the scene, play with the keyboard and the pointer, and move the time frame by frame.
+
+  `canvasengine` exports `getMountedCanvases()` and `onCanvasMount()`, which give tools access to the canvases of a page.
+
+- 2fd04fb: - Enable component HMR on the Vite dev server: it was never active outside of this repository.
+  - Compute `deltaRatio` without truncation, so sprite animations keep their speed at every refresh rate.
+  - Report rejected `dependencies` with the component name, and add the `fallback` prop to show a component instead.
+  - Keep `mount()` and `tick()` calls made after creating a nested component, and warn when they are called outside of a component setup.
+- ca4e09f: Add `lazy()` to load the code of a component the first time it is shown, with `loading` and `fallback` components and `preload()`. A component created asynchronously in a condition is no longer shown when the condition changed while it was loading.
+
+### Patch Changes
+
+- 35fea6b: Include the MIT `LICENSE` file (copyright notice) in every published package.
+- 4384d64: Freeze: an `animatedSignal` of a child of a frozen container ends after the container is unfrozen. It stayed at the value it had during the freeze. An animation resumed after a pause also keeps the options given to `set()`: it continues for the time it had left, and its promise is resolved.
+- f3c8e71: Gamepad: `axisThreshold` is applied. The stick was ignored below 0.8 whatever its value, so a stick pushed in a corner did nothing.
+- 4384d64: Gamepad: the left stick pushed in a corner holds two directions, such as `up` and `left`, instead of one cancelling the other. The right stick no longer moves the character, and a gamepad unplugged while a direction is held releases it.
+- ddb93c6: Touch controls: the `Joystick` follows the finger that holds it outside of its circle, and another finger on a button no longer moves or releases it. A `Button` with a `controlName` presses its control once for one touch, instead of twice, and releases it when the finger is lifted outside of the button.
+- 9ce702e: KeyboardControls: two direction keys held on two axes (such as up and left) no longer send nothing. Both directions apply, unless a control is bound to the diagonal (`bind: 'up_left'`), which then replaces them and repeats like a key. The other controls held (an action while moving) apply too.
+- f48f394: A spritesheet larger than the graphics card accepts (4096 px on some phones) is drawn from smaller parts, instead of black.
+- 526c744: The layout pass made before each render no longer visits the whole scene: it looks at the elements that have a layout, and visits the scene only when one of them changed.
+- 7375a6c: The events of a tracked item of `loop` (`@for ... track`) now give the new item when its value changes: `click={() => select(item)}` no longer calls `select` with the old value. This includes HTML events in a `DOMContainer` and the callbacks given to a `Button`.
+- 8c02742: A tracked item of `loop` (`@for ... track`) now redraws its content when its value changes: its children take the props of the new item, and its props follow the signals of the new item instead of the old one (a row whose text or style comes from the item, or from the item and another signal, no longer shows the old value). The components inside the item keep their own state and receive their new props, the computed ones included.
+- 9406e49: Keep the declared display order of a component that renders a condition, a loop, a hot or a lazy component when it is shown inside another condition or loop.
+- 3801d20: Read numeric props written as text (`<Rect x="10" width="20" />`) as numbers: `x="10"` placed the element at 100 and a shape with a text size was not drawn.
+- 5165b1c: Fix two values that did not follow their signals:
+
+  - a `Rect`, `Circle`, `Ellipse`, `Triangle` or `Graphics` outside a flex layout was drawn at its new size and stretched as well: a width going from 80 to 20 showed 5 pixels. Its `scale` is now left as it was given.
+  - a text that starts and ends with quotes, such as `` text={`Score ${score()}`} `` or `text={"(" + score() + ")"}`, was read only once.
+
+- 2e035c4: Free the memory of destroyed components:
+
+  - the `computed()` and `effect()` created in the setup of a component are released when it is destroyed. They kept running, and kept the component in memory for as long as a signal they read.
+  - the frames of a spritesheet are cut once for all the sprites that show it, instead of once per sprite and never freed.
+  - a sprite destroyed before it was mounted, such as those of a tracked loop item drawn again, no longer throws `Cannot read properties of undefined (reading 'unsubscribe')`, which kept it in memory.
+
+- e985066: Update `@signe/reactive` to 3.2.1.
+- 39c3090: Use elapsed time from both raw and reset-envelope scheduler ticks for sprite
+  animation playback, preserving speed when the rendering frame rate changes.
+- 8eaa861: Viewport: the world is now a Pixi render group. Moving the camera no longer recomputes the transform of every element of the map, which makes scrolling on large maps cheaper. Nothing to change in the components.
+
+  If you display tiles (`TiledMap`, `CompositeTileLayer`), update `@canvasengine/presets` too: with `@canvasengine/tilemap` 5.0.2 or older, the tiles move twice as much as the camera.
+
 ## 3.0.0-next.0
 
 ### Major Changes
