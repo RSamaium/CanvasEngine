@@ -106,7 +106,8 @@ class TilemapPipe {
     const world = u_global.worldTransformMatrix;
     const offset = u_global.offset;
     u_global.projectionMatrix.copyTo(u_proj_trans);
-    u_proj_trans.append(_worldMatrix.copyFrom(world).translate(-offset.x, -offset.y)).append(tilemap.worldTransform);
+    // groupTransform, not worldTransform: `world` already holds the transform of the render group
+    u_proj_trans.append(_worldMatrix.copyFrom(world).translate(-offset.x, -offset.y)).append(tilemap.groupTransform);
     if (tilemap.compositeParent) {
       anim_frame = tilemap.parent.tileAnim || anim_frame;
     }
