@@ -134,8 +134,11 @@ The `embers`, `ash`, `leaves`, `petals`, `fireflies`, `spores` and `sand` effect
 
 When `Weather` is placed inside `Viewport`:
 
-- fog/cloud follow world/camera movement
+- fog, clouds and snow stay on the ground: they keep their place and size when the camera moves or zooms, and only the wind moves them
+- rain and rays are drawn on the visible area
 - weather resolution tracks visible viewport bounds
+
+The pattern of fog, clouds and snow is counted in world pixels (720 pixels for one unit of `scale`), inside and outside a `Viewport`.
 
 ### Draw order (on top of sprites)
 

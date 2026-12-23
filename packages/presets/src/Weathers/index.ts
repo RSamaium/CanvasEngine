@@ -856,18 +856,19 @@ export const WeatherEffect = (options: any) => {
     glProgram = createSnowShader();
     uniformConfig = {
       uTime: { value: 0, type: "f32" },
-      uResolution: { value: normalizeResolutionValue(resolutionSignal()), type: "vec2<f32>" },
+      uViewSize: { value: normalizeResolutionValue(resolutionSignal()), type: "vec2<f32>" },
       uSnowSpeed: { value: speedSignal(), type: "f32" },
       uWindDirection: { value: windDirectionSignal(), type: "f32" },
       uWindStrength: { value: windStrengthSignal(), type: "f32" },
       uSnowDensity: { value: densitySignal(), type: "f32" },
       uMaxFlakes: { value: maxDropsSignal(), type: "f32" },
+      uViewportOrigin: { value: [originX(), originY()], type: "vec2<f32>" },
     };
   } else if (effectSignal() === 'fog') {
     glProgram = createFogShader();
     uniformConfig = {
       uTime: { value: 0, type: "f32" },
-      uResolution: { value: normalizeResolutionValue(resolutionSignal()), type: "vec2<f32>" },
+      uViewSize: { value: normalizeResolutionValue(resolutionSignal()), type: "vec2<f32>" },
       uSpeed: { value: speedSignal(), type: "f32" },
       uScale: { value: scaleSignal(), type: "f32" },
       uDensity: { value: densitySignal(), type: "f32" },
@@ -881,7 +882,7 @@ export const WeatherEffect = (options: any) => {
     glProgram = createCloudShader();
     uniformConfig = {
       uTime: { value: 0, type: "f32" },
-      uResolution: { value: normalizeResolutionValue(resolutionSignal()), type: "vec2<f32>" },
+      uViewSize: { value: normalizeResolutionValue(resolutionSignal()), type: "vec2<f32>" },
       uSpeed: { value: speedSignal(), type: "f32" },
       uScale: { value: scaleSignal(), type: "f32" },
       uDensity: { value: densitySignal(), type: "f32" },
@@ -901,7 +902,7 @@ export const WeatherEffect = (options: any) => {
     glProgram = createRaysShader();
     uniformConfig = {
       uTime: { value: 0, type: "f32" },
-      uResolution: { value: normalizeResolutionValue(resolutionSignal()), type: "vec2<f32>" },
+      uViewSize: { value: normalizeResolutionValue(resolutionSignal()), type: "vec2<f32>" },
       uSpeed: { value: speedSignal(), type: "f32" },
       uSunIntensity: { value: normalizeSunIntensityValue(sunIntensitySignal()), type: "f32" },
       uSunDirection: { value: sunDirectionFromAngle(normalizeSunAngleValue(sunAngleSignal())), type: "vec2<f32>" },
@@ -919,6 +920,7 @@ export const WeatherEffect = (options: any) => {
     );
   }
 
+  // `uViewSize`, not `uResolution`: PixiJS has a global uniform of that name (the screen size) that replaces it
   const uniformGroup = new UniformGroup(uniformConfig as any);
 
   const shader = new Shader({
@@ -970,11 +972,11 @@ export const WeatherEffect = (options: any) => {
     // Only update resolution if it changed
     const currentResolution = normalizeResolutionValue(resolutionSignal());
     if (currentResolution[0] !== prevResolution[0] || currentResolution[1] !== prevResolution[1]) {
-      uniformGroup.uniforms.uResolution = currentResolution;
+      uniformGroup.uniforms.uViewSize = currentResolution;
       prevResolution = [...currentResolution];
     }
 
-    if (effectSignal() === 'fog' || effectSignal() === 'cloud') {
+    if (effectSignal() === 'fog' || effectSignal() === 'cloud' || effectSignal() === 'snow') {
       const currentOriginX = originX();
       const currentOriginY = originY();
       if (currentOriginX !== prevOriginX || currentOriginY !== prevOriginY) {

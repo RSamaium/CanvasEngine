@@ -1,8 +1,9 @@
 import { GlProgram } from "pixi.js";
+import { WEATHER_WORLD_UNIT } from "./world";
 
 /**
  * Creates a performant snow shader program.
- * Optimized with early exits, capped loop count, and LOD based on resolution.
+ * Optimized with early exits and a capped loop count.
  */
 export function createSnowShader(): GlProgram {
   const vertexSrc = /* glsl */ `
@@ -21,12 +22,13 @@ export function createSnowShader(): GlProgram {
   `;
 
   const fragmentSrc = /* glsl */ `
-    precision mediump float;
+    precision highp float;
     in vec2 vUV;
     out vec4 finalColor;
 
     uniform float uTime;
-    uniform vec2  uResolution;
+    uniform vec2  uViewSize;
+    uniform vec2  uViewportOrigin;
     uniform float uSnowSpeed;
     uniform float uWindDirection;
     uniform float uWindStrength;
@@ -81,17 +83,12 @@ export function createSnowShader(): GlProgram {
     }
 
     void main() {
-      vec2 safeResolution = max(uResolution, vec2(1.0));
-      vec2 uv = vUV;
-      float aspect = safeResolution.x / safeResolution.y;
-      uv.x *= aspect;
-
-      float pixelCount = safeResolution.x * safeResolution.y;
-      float resolutionFactor = clamp(pixelCount / 900000.0, 0.6, 1.1);
+      // Counted in world pixels: the flakes keep their size and place when the camera moves or zooms.
+      vec2 uv = (vUV * max(uViewSize, vec2(1.0)) + uViewportOrigin) / ${WEATHER_WORLD_UNIT}.0;
 
       float densityFactor = clamp(uSnowDensity / 180.0, 0.25, 1.3);
       float maxFlakeFactor = clamp(uMaxFlakes / 90.0, 0.4, 1.1);
-      float density = clamp(densityFactor * maxFlakeFactor * resolutionFactor, 0.08, 1.0);
+      float density = clamp(densityFactor * maxFlakeFactor, 0.08, 1.0);
 
       float wind = uWindDirection * uWindStrength * 0.45;
       float speed = uSnowSpeed * 0.9 + 0.15;
@@ -101,7 +98,7 @@ export function createSnowShader(): GlProgram {
       snow += snowLayer(uv, uTime, 28.0, speed * 0.75, wind * 0.9, density * 0.9, 0.075, 0.16) * 0.8;
       snow += snowLayer(uv, uTime, 40.0, speed, wind, density * 0.75, 0.05, 0.12);
 
-      float heightFade = mix(0.7, 1.0, uv.y);
+      float heightFade = mix(0.7, 1.0, vUV.y);
       snow *= heightFade;
 
       vec3 snowColor = vec3(0.92, 0.95, 1.0);
