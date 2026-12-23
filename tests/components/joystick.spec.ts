@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { Joystick } from 'canvasengine';
 
 describe('Joystick', () => {
@@ -21,5 +21,27 @@ describe('Joystick', () => {
 
     expect(joystick.props.width).toBe(180);
     expect(joystick.props.height).toBe(180);
+  });
+
+  test('follows the finger that holds it, even outside of the circle, and no other', () => {
+    const onChange = vi.fn();
+    const onEnd = vi.fn();
+    const { props } = Joystick({ onChange, onEnd }) as any;
+    const move = (pointerId: number, x: number) => props.globalpointermove({ pointerId, currentTarget: {}, getLocalPosition: () => ({ x, y: 70 }) });
+
+    props.pointerdown({ pointerId: 1 });
+    move(1, 400);
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ direction: 'right', power: 1 }));
+
+    // Another finger presses then leaves a button
+    move(2, 0);
+    props.pointerup({ pointerId: 2 });
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onEnd).not.toHaveBeenCalled();
+
+    props.pointerupoutside({ pointerId: 1 });
+    move(1, 0);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onEnd).toHaveBeenCalledTimes(1);
   });
 });

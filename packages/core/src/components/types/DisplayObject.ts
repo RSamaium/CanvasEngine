@@ -122,6 +122,7 @@ export interface DisplayObjectProps {
     mouseover?: PIXI.FederatedEventHandler;
     mouseup?: PIXI.FederatedEventHandler;
     mouseupoutside?: PIXI.FederatedEventHandler;
+    globalpointermove?: PIXI.FederatedEventHandler;
     pointercancel?: PIXI.FederatedEventHandler;
     pointerdown?: PIXI.FederatedEventHandler;
     pointerenter?: PIXI.FederatedEventHandler;
