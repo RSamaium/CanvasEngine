@@ -806,7 +806,14 @@ function bindElementProps(element: Element, props: Props) {
             if (isElementFrozen(element)) {
               // Keep the latest value (the initial one included) to
               // re-apply on unfreeze
-              (element.pendingUpdates ??= new Map()).set(pendingKey, () => applyValue(_value()));
+              (element.pendingUpdates ??= new Map()).set(pendingKey, () => {
+                // Paused below: nothing else starts it again when the freeze
+                // comes from an ancestor
+                if (isAnimatedSignal(_value as any)) {
+                  (_value as unknown as AnimatedSignal<any>).resume();
+                }
+                applyValue(_value());
+              });
               // Pause animatedSignal if it's an animated signal
               if (isAnimatedSignal(_value as any)) {
                 (_value as unknown as AnimatedSignal<any>).pause();
