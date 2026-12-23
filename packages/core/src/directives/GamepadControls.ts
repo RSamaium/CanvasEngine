@@ -173,6 +173,7 @@ export class GamepadControls extends ControlsBase {
         }
 
         this.joypad = joypadLib;
+        this.applyAxisThreshold();
 
         // Setup event listeners and keep the subscriptions to remove them on cleanup
         this.joypadSubscriptions = [
@@ -181,6 +182,11 @@ export class GamepadControls extends ControlsBase {
             this.joypad.on('button_press', (e: any) => this.handleGamepadButtonPress(e)),
             this.joypad.on('axis_move', (e: any) => this.handleGamepadAxisMove(e))
         ];
+    }
+
+    /** joypad.js filters the axes itself, with a threshold of 0.8 unless it is told otherwise. */
+    private applyAxisThreshold(): void {
+        this.joypad?.set?.({ ...this.joypad.settings, axisMovementThreshold: this.gamepadConfig.axisThreshold });
     }
 
     /**
@@ -397,6 +403,7 @@ export class GamepadControls extends ControlsBase {
             onDisconnect: config.onDisconnect,
             gamepadConnected: config.gamepadConnected
         };
+        this.applyAxisThreshold();
 
         // Register new callbacks if provided
         if (this.gamepadConfig.onConnect) {
