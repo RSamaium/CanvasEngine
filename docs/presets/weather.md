@@ -13,7 +13,7 @@
 - light rays (god rays), independent from clouds
 - ambient particles: volcano embers, ash, autumn leaves, sakura petals, fireflies, magic spores and sandstorms
 
-Rain mode combines scrolling streak layers with short ground impact splashes.
+Rain mode combines three layers of drops, which lean with the wind, with short ground impact splashes. The drops, the splashes and the flakes have a dark side, so they stay visible on a clear ground such as sand or stone.
 Rain props are read reactively, including `speed`, `windDirection`, `windStrength`, `density`, `maxDrops`, and `topDown`.
 
 Fog mode is designed for top-down RPG scenes. It combines world-space banks, thin drifting tendrils, and animated clearings instead of applying a uniform screen veil.
@@ -103,13 +103,13 @@ The `embers`, `ash`, `leaves`, `petals`, `fireflies`, `spores` and `sand` effect
 
 | Effect | Behavior |
 |------|---------|
-| `embers` | Glowing sparks rising, flickering and cooling from yellow to red, with a warm haze |
-| `ash` | Grey flakes tumbling down, with a smoky haze |
+| `embers` | Glowing sparks rising, flickering and cooling from yellow to red, with a warm haze and smoke |
+| `ash` | Grey flakes tumbling down, with a haze and smoke |
 | `leaves` | Three leaf shapes swaying, spinning and flipping in 3D as they fall |
 | `petals` | Soft petals drifting and flipping |
 | `fireflies` | Wandering glows that blink on and off |
 | `spores` | Slow luminous motes floating upward |
-| `sand` | Fast streaks following the wind, with a dusty haze |
+| `sand` | Fast grains following the wind, with sheets of dust |
 
 ```html
 <Weather
@@ -128,7 +128,8 @@ The `embers`, `ash`, `leaves`, `petals`, `fireflies`, `spores` and `sand` effect
 - `windDirection` (`-1` to `1`) and `windStrength` push particles sideways. `sand` follows the sign of `windDirection`.
 - `colors` replaces the palette (green leaves, blue embers...).
 - `particleSize` multiplies particle sizes.
-- `haze` multiplies the background tint of `embers`, `ash` and `sand` (`0` disables it).
+- `haze` multiplies the background tint, the smoke and the dust of `embers`, `ash` and `sand` (`0` disables them).
+- `leaves`, `petals` and `ash` have a few large and blurred particles, close to the eye.
 
 ## Viewport and Layering
 
@@ -138,6 +139,8 @@ When `Weather` is placed inside `Viewport`:
 
 - fog, clouds and snow stay on the ground: they keep their place and size when the camera moves or zooms, and only the wind moves them
 - rain and rays are drawn on the visible area
+
+`Weather` always covers the visible area. It takes no place in the layout of its parent, so it can be given directly in `Canvas`, next to other components.
 - weather resolution tracks visible viewport bounds
 
 The pattern of fog, clouds and snow is counted in world pixels (720 pixels for one unit of `scale`), inside and outside a `Viewport`.
@@ -216,6 +219,31 @@ Important behavior:
 
 Presets: `morningSunRays`, `goldenHourShafts`, `forestLightShafts`, `moonbeams`, `holyRays`, `radiantBeams`.
 
+## Gusts, Ambience and Transitions
+
+These props work with all the effects, and do nothing by default:
+
+```html
+<Canvas>
+  <Viewport worldWidth={2000} worldHeight={2000}>
+    <Weather effect={weather} windDirection={-1} gusts={0.6} ambience={0.7} transition={1500} />
+  </Viewport>
+</Canvas>
+
+<script>
+  import { signal } from 'canvasengine'
+  import { Weather } from '@canvasengine/presets'
+
+  const weather = signal('snow')
+  // later: the snow fades out while the rain fades in
+  // weather.set('rain')
+</script>
+```
+
+- `gusts` makes the wind rise and fall, with calm moments. A gust blows to the side of `windDirection`, or to the right without wind. The fog and the clouds have no wind: they move faster during a gust. The rays do not change.
+- `ambience` multiplies what is drawn under the weather by a color: dark and blue under the rain, warm with the rays, dark with the fireflies. Choose another one with `ambienceColor`.
+- `transition` fades from one effect to another when `effect` changes. The last effect keeps its own props while it fades out, and the color of the ambience follows.
+
 ## Dynamic Control with Signals
 
 ```html
@@ -269,6 +297,10 @@ Presets: `morningSunRays`, `goldenHourShafts`, `forestLightShafts`, `moonbeams`,
 | `raySpread` | `number \| Signal<number>` | `1.0` | cloud | Ray spread width |
 | `rayTwinkle` | `number \| Signal<number>` | `0.45` | cloud | Twinkle amount |
 | `rayTwinkleSpeed` | `number \| Signal<number>` | `1.0` | cloud | Twinkle speed |
+| `gusts` | `number \| Signal<number>` | `0` | all but rays | Force added to the wind by the gusts (`0` = steady wind) |
+| `ambience` | `number \| Signal<number>` | `0` | all | How much the light of the effect colors the scene (`0` to `1`) |
+| `ambienceColor` | `string \| number \| Signal` | color of the effect | all | Light color |
+| `transition` | `number \| Signal<number>` | `0` | all | Milliseconds to fade from one effect to another |
 | `resolution` | `[number, number] \| Signal<[number, number]>` | auto | all | Override internal resolution |
 
 ### Forwarded display props

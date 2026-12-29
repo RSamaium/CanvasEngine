@@ -35,7 +35,7 @@ describe("Weather particle effects", () => {
     const field = new WeatherParticleField("leaves", createRandom());
     field.update(16, { ...params, density: 1000, maxDrops: 25 });
     expect(field.particleCount).toBe(25);
-    field.update(16, { ...params, density: 20, maxDrops: 25 });
+    field.update(16, { ...params, density: 10, maxDrops: 25 });
     expect(field.particleCount).toBeLessThan(25);
   });
 

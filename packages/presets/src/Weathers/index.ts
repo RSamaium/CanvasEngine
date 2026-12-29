@@ -5,6 +5,7 @@ import {
   tick,
   h,
   Mesh,
+  Sprite,
   registerComponent,
   signal,
   computed,
@@ -22,6 +23,7 @@ import {
   UniformGroup,
 } from "pixi.js";
 import { useReplaceableProps } from "../replaceableProps";
+import { addGust, ambienceLight, gustAt, toTint } from "./atmosphere";
 import { createSnowShader } from "./snow";
 import { createFogShader, createCloudShader } from "./fog";
 import { createRaysShader } from "./rays";
@@ -37,6 +39,17 @@ export type { WeatherParticleEffect };
 
 /** The effects drawn by a shader on a mesh */
 const SHADER_EFFECTS = new Set(["snow", "fog", "cloud", "rays"]);
+
+/** An effect on the screen. During a transition, the last effect fades out while the new one fades in. */
+type WeatherLayer = {
+  id: number;
+  effect: string;
+  /** The props, read at each tick. They stay as they are once the effect is replaced. */
+  values: Record<string, any>;
+  /** The time of the gusts, added to the time of the fog and the clouds */
+  gust: number;
+  alpha: any;
+};
 
 const rainTextures = new Map<number, Texture>();
 
@@ -59,44 +72,59 @@ function seededRandom(seed: number) {
   };
 }
 
-function createRainTexture(seed = 1): Texture {
-  if (rainTextures.has(seed)) return rainTextures.get(seed)!;
+type RainStreaks = { count: number; length: [number, number]; width: [number, number]; alpha: [number, number] };
+
+/** The drops of each layer of rain, from the closest one. */
+const RAIN_STREAKS: RainStreaks[] = [
+  { count: 34, length: [70, 120], width: [1.8, 2.6], alpha: [0.4, 0.7] },
+  { count: 90, length: [42, 74], width: [1.2, 1.8], alpha: [0.35, 0.62] },
+  { count: 190, length: [20, 40], width: [0.8, 1.2], alpha: [0.3, 0.55] },
+];
+const RAIN_TILE = 512;
+
+/** A tile of vertical drops: the layer turns it to follow the wind. A dark side makes the drops visible on a clear ground. */
+function createRainTexture(layer: number): Texture {
+  if (rainTextures.has(layer)) return rainTextures.get(layer)!;
   if (typeof document === "undefined") return Texture.WHITE;
 
-  const random = seededRandom(seed);
+  const streaks = RAIN_STREAKS[layer];
+  const random = seededRandom(11 + layer * 18);
+  const between = ([min, max]: [number, number]) => min + random() * (max - min);
   const canvas = document.createElement("canvas");
-  canvas.width = 192;
-  canvas.height = 192;
+  canvas.width = RAIN_TILE;
+  canvas.height = RAIN_TILE;
   const context = canvas.getContext("2d");
   if (!context) return Texture.WHITE;
-
-  context.clearRect(0, 0, canvas.width, canvas.height);
   context.lineCap = "round";
 
-  for (let i = 0; i < 62; i++) {
-    const x = random() * canvas.width;
-    const y = random() * canvas.height;
-    const length = 18 + random() * 24;
-    const slant = 4 + random() * 8;
-    const alpha = 0.2 + random() * 0.22;
-    const lineWidth = random() > 0.76 ? 1.9 : 1.15;
-    const gradient = context.createLinearGradient(x, y, x + slant, y + length);
-
-    gradient.addColorStop(0, "rgba(220,235,255,0)");
-    gradient.addColorStop(0.28, `rgba(220,235,255,${alpha})`);
-    gradient.addColorStop(0.72, `rgba(235,245,255,${alpha * 0.86})`);
-    gradient.addColorStop(1, "rgba(220,235,255,0)");
-
+  const line = (x: number, y: number, length: number, width: number, color: string, alpha: number) => {
+    const gradient = context.createLinearGradient(x, y, x, y + length);
+    gradient.addColorStop(0, `rgba(${color},0)`);
+    gradient.addColorStop(0.75, `rgba(${color},${alpha})`);
+    gradient.addColorStop(1, `rgba(${color},${alpha * 0.6})`);
     context.strokeStyle = gradient;
-    context.lineWidth = lineWidth;
+    context.lineWidth = width;
     context.beginPath();
     context.moveTo(x, y);
-    context.lineTo(x + slant, y + length);
+    context.lineTo(x, y + length);
     context.stroke();
+  };
+
+  for (let i = 0; i < streaks.count; i++) {
+    const x = 4 + random() * (RAIN_TILE - 8);
+    const top = random() * RAIN_TILE;
+    const length = between(streaks.length);
+    const width = between(streaks.width);
+    const alpha = between(streaks.alpha);
+    // A drop cut by the bottom of the tile goes on at its top
+    for (const y of [top, top - RAIN_TILE]) {
+      line(x + width * 0.75, y, length, width, "28,46,82", alpha * 0.6);
+      line(x, y, length, width, "228,240,255", alpha);
+    }
   }
 
   const texture = Texture.from(canvas);
-  rainTextures.set(seed, texture);
+  rainTextures.set(layer, texture);
   return texture;
 }
 
@@ -208,17 +236,36 @@ class RainTextureLayer extends DisplayObject(PixiTilingSprite) {
       const dropFactor = Math.min(Math.max(maxDrops / 100, 0.45), 1.65);
       const intensity = Math.min(Math.max((density / 180) * dropFactor, 0.35), 1.55);
       const tileScale = topDown ? this.topDownTileScale : this.sideTileScale;
-      const fall = (7.2 + speed * 4.8) * fallScale * delta;
-      const drift = windDirection * windStrength * 3.8 * delta;
+      const fall = 7.2 + speed * 4.8;
+      const drift = windDirection * windStrength * 7;
 
       this.width = width;
       this.height = height;
-      this.alpha = (topDown ? this.topDownAlpha : this.sideAlpha) * intensity;
+      this.alpha = Math.min(1, (topDown ? this.topDownAlpha : this.sideAlpha) * (0.62 + 0.26 * intensity));
       this.tileScale.set(tileScale.x, tileScale.y);
-      this.offsetX += drift + fall * 0.12;
-      this.offsetY += fall;
-      this.tilePosition.set(this.offsetX, this.offsetY);
+      this.offsetX += drift * fallScale * delta;
+      this.offsetY += fall * fallScale * delta;
+      this.turnTo(Math.atan2(-drift, fall), width, height);
     }));
+  }
+
+  /**
+   * Turns the drops along their way. The pattern turns around its offset: another offset of the same pattern, close to the
+   * center of the view, is taken so the drops do not jump when the wind changes.
+   */
+  private turnTo(angle: number, width: number, height: number) {
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const tileWidth = RAIN_TILE * this.tileScale.x;
+    const tileHeight = RAIN_TILE * this.tileScale.y;
+    const x = this.offsetX - width / 2;
+    const y = this.offsetY - height / 2;
+    const columns = Math.round((x * cos + y * sin) / tileWidth) * tileWidth;
+    const rows = Math.round((y * cos - x * sin) / tileHeight) * tileHeight;
+    this.offsetX -= columns * cos - rows * sin;
+    this.offsetY -= columns * sin + rows * cos;
+    this.tileRotation = angle;
+    this.tilePosition.set(this.offsetX, this.offsetY);
   }
 
   async onDestroy(parent: any, afterDestroy: any) {
@@ -230,6 +277,9 @@ class RainTextureLayer extends DisplayObject(PixiTilingSprite) {
 registerComponent("RainTextureLayer", RainTextureLayer);
 
 const RainLayer = (props: any) => createComponent("RainTextureLayer", props);
+
+/** A size given to a container resizes its content like a picture: these layers fill the view by themselves. */
+const withoutSize = ({ width: _width, height: _height, ...props }: any) => props;
 
 class RainImpactLayer extends DisplayObject(PixiContainer) {
   private tickLifecycle = new TickLifecycle();
@@ -246,15 +296,9 @@ class RainImpactLayer extends DisplayObject(PixiContainer) {
   private splashes: RainSplash[] = [];
 
   onUpdate(props: any) {
-    super.onUpdate(props);
-    if (props.width !== undefined) {
-      this.widthInput = props.width;
-      this.width = Number(resolveValue(props.width)) || this.width;
-    }
-    if (props.height !== undefined) {
-      this.heightInput = props.height;
-      this.height = Number(resolveValue(props.height)) || this.height;
-    }
+    super.onUpdate(withoutSize(props));
+    if (props.width !== undefined) this.widthInput = props.width;
+    if (props.height !== undefined) this.heightInput = props.height;
     if (props.speed !== undefined) this.speedInput = props.speed;
     if (props.density !== undefined) this.densityInput = props.density;
     if (props.maxDrops !== undefined) this.maxDropsInput = props.maxDrops;
@@ -352,8 +396,11 @@ class RainImpactLayer extends DisplayObject(PixiContainer) {
       const drift = windDirection * windStrength * 7 * phase;
       const x = splash.x + drift;
       const y = splash.y - yLift;
-      const alpha = Math.min(0.62, 0.44 * fade);
+      const alpha = Math.min(0.8, 0.62 * fade);
 
+      // The shade of the ring, for the clear grounds
+      g.ellipse(x, y + 1, spread, splash.radius * (0.18 + phase * 0.16))
+        .stroke({ color: 0x1f3557, alpha: alpha * 0.7, width: 1.6 });
       g.ellipse(x, y, spread, splash.radius * (0.18 + phase * 0.16))
         .stroke({ color: 0xcfe9ff, alpha, width: topDown ? 1.15 : 1.35 });
 
@@ -398,7 +445,7 @@ class WeatherParticleLayer extends DisplayObject(PixiContainer) {
   private inputs: Record<string, any> = {};
 
   onUpdate(props: any) {
-    super.onUpdate(props);
+    super.onUpdate(withoutSize(props));
     for (const key of PARTICLE_LAYER_INPUTS) {
       if (props[key] !== undefined) this.inputs[key] = props[key];
     }
@@ -444,6 +491,15 @@ registerComponent("WeatherParticleLayer", WeatherParticleLayer);
 
 const WeatherParticles = (props: any) => createComponent("WeatherParticleLayer", props);
 
+/** The root of the weather. It covers the view: the layout of its parent does not put it next to the other children. */
+class WeatherRoot extends DisplayObject(PixiContainer) {
+  disableLayout = true;
+}
+
+registerComponent("WeatherRoot", WeatherRoot);
+
+const Root = (props: any) => createComponent("WeatherRoot", props);
+
 export const RAIN_PRESETS = {
   lightRain: { effect: "rain", speed: 0.35, windDirection: 0.1, windStrength: 0.15, density: 110, maxDrops: 90 },
   steadyRain: { effect: "rain", speed: 0.6, windDirection: 0.2, windStrength: 0.3, density: 180, maxDrops: 120 },
@@ -488,26 +544,26 @@ export const RAYS_PRESETS = {
 export const VOLCANO_PRESETS = {
   volcanoEmbers: { effect: "embers", speed: 0.5, windDirection: 0.3, windStrength: 0.2, density: 110, maxDrops: 140 },
   eruptionEmbers: { effect: "embers", speed: 1.1, windDirection: 0.6, windStrength: 0.55, density: 260, maxDrops: 280, haze: 2 },
-  ashfall: { effect: "ash", speed: 0.45, windDirection: 0.4, windStrength: 0.3, density: 150, maxDrops: 220 },
+  ashfall: { effect: "ash", speed: 0.45, windDirection: 0.4, windStrength: 0.3, density: 150, maxDrops: 260 },
 } as const;
 
 export const AUTUMN_PRESETS = {
-  autumnLeaves: { effect: "leaves", speed: 0.45, windDirection: 0.4, windStrength: 0.25, density: 90, maxDrops: 60 },
-  autumnGust: { effect: "leaves", speed: 0.9, windDirection: 1, windStrength: 0.8, density: 200, maxDrops: 120 },
-  sakuraPetals: { effect: "petals", speed: 0.4, windDirection: 0.5, windStrength: 0.3, density: 110, maxDrops: 110 },
-  sakuraStorm: { effect: "petals", speed: 0.85, windDirection: 1, windStrength: 0.75, density: 260, maxDrops: 220 },
+  autumnLeaves: { effect: "leaves", speed: 0.45, windDirection: 0.4, windStrength: 0.25, density: 90, maxDrops: 90 },
+  autumnGust: { effect: "leaves", speed: 0.9, windDirection: 1, windStrength: 0.8, density: 200, maxDrops: 240 },
+  sakuraPetals: { effect: "petals", speed: 0.4, windDirection: 0.5, windStrength: 0.3, density: 110, maxDrops: 170 },
+  sakuraStorm: { effect: "petals", speed: 0.85, windDirection: 1, windStrength: 0.75, density: 260, maxDrops: 380 },
 } as const;
 
 export const AMBIENT_PRESETS = {
   summerFireflies: { effect: "fireflies", speed: 0.4, windDirection: 0, windStrength: 0, density: 110, maxDrops: 60 },
   swampFireflies: { effect: "fireflies", speed: 0.3, windDirection: 0, windStrength: 0, density: 200, maxDrops: 110, colors: ["#b8ff7a", "#7affc8", "#e8ff8a"] },
-  forestSpores: { effect: "spores", speed: 0.4, windDirection: 0.2, windStrength: 0.1, density: 120, maxDrops: 110 },
-  enchantedSpores: { effect: "spores", speed: 0.5, windDirection: 0, windStrength: 0, density: 200, maxDrops: 160, colors: ["#ffd6ff", "#c9a6ff", "#8fd3ff"] },
+  forestSpores: { effect: "spores", speed: 0.4, windDirection: 0.2, windStrength: 0.1, density: 120, maxDrops: 160 },
+  enchantedSpores: { effect: "spores", speed: 0.5, windDirection: 0, windStrength: 0, density: 200, maxDrops: 260, colors: ["#ffd6ff", "#c9a6ff", "#8fd3ff"] },
 } as const;
 
 export const DESERT_PRESETS = {
-  dustWind: { effect: "sand", speed: 0.4, windDirection: 1, windStrength: 0.3, density: 80, maxDrops: 120, haze: 0.5 },
-  sandstorm: { effect: "sand", speed: 1, windDirection: 1, windStrength: 0.9, density: 320, maxDrops: 420, haze: 1.6 },
+  dustWind: { effect: "sand", speed: 0.4, windDirection: 1, windStrength: 0.3, density: 80, maxDrops: 260, haze: 0.5 },
+  sandstorm: { effect: "sand", speed: 1, windDirection: 1, windStrength: 0.9, density: 320, maxDrops: 900, haze: 1.6 },
 } as const;
 
 export const WEATHER_PRESETS = {
@@ -583,36 +639,11 @@ export const WeatherEffect = (options: any) => {
     particleSize: 1,  // Particle effects: size multiplier
     haze: 1,  // Particle effects: background haze multiplier (embers, ash, sand)
     resolution: undefined,
+    gusts: 0,  // Force added to the wind by the gusts (0 = steady wind)
+    ambience: 0,  // How much the light of the effect colors the scene (0 = not at all)
+    ambienceColor: undefined,  // Light color (default: the one of the effect)
+    transition: 0,  // Milliseconds to go from one effect to another
   });
-  const {
-    effect: effectSignal,
-    speed: speedSignal,
-    windDirection: windDirectionSignal,
-    windStrength: windStrengthSignal,
-    density: densitySignal,
-    maxDrops: maxDropsSignal,
-    topDown: topDownSignal,
-    height: heightSignal,
-    scale: scaleSignal,
-    fogOpacity: fogOpacitySignal,
-    fogSoftness: fogSoftnessSignal,
-    shadowIntensity: shadowIntensitySignal,
-    shadowSoftness: shadowSoftnessSignal,
-    cloudOpacity: cloudOpacitySignal,
-    cloudAltitude: cloudAltitudeSignal,
-    sunIntensity: sunIntensitySignal,
-    sunAngle: sunAngleSignal,
-    raySpread: raySpreadSignal,
-    rayTwinkle: rayTwinkleSignal,
-    rayTwinkleSpeed: rayTwinkleSpeedSignal,
-    rayColor: rayColorSignal,
-    rayFan: rayFanSignal,
-    rayLength: rayLengthSignal,
-    rayDust: rayDustSignal,
-    colors,
-    particleSize,
-    haze,
-  } = props;
 
   // Auto-detect resolution from canvas if not provided
   const defaultResolution = signal([1000, 1000]);
@@ -621,7 +652,6 @@ export const WeatherEffect = (options: any) => {
   const originX = signal(0);
   const originY = signal(0);
   let viewportRef: any;
-  const resolutionSignal = () => props.resolution() ?? defaultResolution();
 
   // Try to get canvas size from context if available
   mount((element) => {
@@ -694,8 +724,6 @@ export const WeatherEffect = (options: any) => {
     typeof value === "number" && Number.isFinite(value) ? Math.max(0, value) : 0.45;
   const normalizeRayTwinkleSpeedValue = (value: any) =>
     typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 1.0;
-  const normalizeTopDownValue = (value: any) =>
-    value === false || value === 0 ? 0 : 1;
   const sunDirectionFromAngle = (angle: number) => [Math.cos(angle), Math.sin(angle)];
   const normalizeResolutionValue = (value: any) => {
     if (!Array.isArray(value)) return [1, 1];
@@ -710,21 +738,79 @@ export const WeatherEffect = (options: any) => {
     return [width, height];
   };
 
-  /** What draws an effect: the effects with a shader share one mesh, the others have their own component. */
-  const rendererOf = (effect: string) => (SHADER_EFFECTS.has(effect) ? "shader" : effect);
   const isKnownEffect = (effect: string) =>
     effect === "rain" || SHADER_EFFECTS.has(effect) || isWeatherParticleEffect(effect);
 
-  if (!isKnownEffect(effectSignal())) {
+  if (!isKnownEffect(props.effect())) {
     throw new Error(
-      `Unknown weather effect: ${effectSignal()}. Supported: rain, snow, fog, cloud, rays, ${WEATHER_PARTICLE_EFFECTS.join(", ")}`
+      `Unknown weather effect: ${props.effect()}. Supported: rain, snow, fog, cloud, rays, ${WEATHER_PARTICLE_EFFECTS.join(", ")}`
     );
   }
-  const renderer = signal(rendererOf(effectSignal()));
 
-  tick(() => {
-    const effect = effectSignal();
-    if (isKnownEffect(effect) && rendererOf(effect) !== renderer()) renderer.set(rendererOf(effect));
+  let time = Math.random() * 100;
+  let lastLayerId = 0;
+
+  const readValues = (gust: number) => {
+    const values: Record<string, any> = {};
+    for (const key in props) values[key] = props[key as keyof typeof props]();
+    const wind = addGust(Number(values.windDirection) || 0, Number(values.windStrength) || 0, gust);
+    values.windDirection = wind.direction;
+    values.windStrength = wind.strength;
+    return values;
+  };
+  const readGust = () => Math.max(0, Number(props.gusts()) || 0) * gustAt(time);
+
+  const createLayer = (effect: string, alpha: number): WeatherLayer => {
+    const gust = readGust();
+    return { id: ++lastLayerId, effect, values: readValues(gust), gust, alpha: signal(alpha) };
+  };
+
+  let current = createLayer(props.effect(), 1);
+  const layers = new Map([[current.id, current]]);
+  const layerIds = signal([current.id]);
+
+  const readLight = () => ambienceLight(current.effect, props.ambience(), props.ambienceColor());
+  let light = readLight();
+  const lightTint = signal(toTint(light));
+
+  /** Shows the effect asked by the props, and moves the transition forward. */
+  const updateLayers = (deltaTime: number) => {
+    const duration = Math.max(0, Number(props.transition()) || 0);
+    const step = duration > 0 ? Math.min(deltaTime / duration, 1) : 1;
+    const effect = props.effect();
+    let changed = false;
+
+    if (effect !== current.effect && isKnownEffect(effect)) {
+      current = createLayer(effect, duration > 0 ? 0 : 1);
+      layers.set(current.id, current);
+      changed = true;
+    } else {
+      current.gust = readGust();
+      current.values = readValues(current.gust);
+    }
+
+    for (const layer of layers.values()) {
+      const alpha = Math.min(Math.max(layer.alpha() + (layer === current ? step : -step), 0), 1);
+      if (alpha !== layer.alpha()) layer.alpha.set(alpha);
+      if (alpha === 0 && layer !== current) {
+        layers.delete(layer.id);
+        changed = true;
+      }
+    }
+    if (changed) layerIds.set([...layers.keys()]);
+
+    // The light follows the transition: it goes to its new color as fast as the new effect appears
+    const target = readLight();
+    const remaining = 1 - current.alpha() + step;
+    const progress = remaining > step ? step / remaining : 1;
+    light = light.map((channel, index) => channel + (target[index] - channel) * progress);
+    const tint = toTint(light);
+    if (tint !== lightTint()) lightTint.set(tint);
+  };
+
+  tick(({ deltaTime }) => {
+    time += deltaTime / 1000;
+    updateLayers(deltaTime);
 
     // Keep the weather layer on the visible area when placed inside a Viewport
     if (viewportRef?.getVisibleBounds) {
@@ -746,104 +832,118 @@ export const WeatherEffect = (options: any) => {
     }
   });
 
-  const createParticles = (effect: WeatherParticleEffect) =>
-    h(Container, {
-      width: viewWidth,
-      height: viewHeight,
-    },
+  const createParticles = (layer: WeatherLayer) =>
+    h(Container, {},
       h(WeatherParticles, {
-        effect,
+        effect: layer.effect,
         width: viewWidth,
         height: viewHeight,
         cameraX: originX,
         cameraY: originY,
-        speed: speedSignal,
-        windDirection: windDirectionSignal,
-        windStrength: windStrengthSignal,
-        density: densitySignal,
-        maxDrops: maxDropsSignal,
-        colors,
-        particleSize,
-        haze,
+        speed: () => layer.values.speed,
+        windDirection: () => layer.values.windDirection,
+        windStrength: () => layer.values.windStrength,
+        density: () => layer.values.density,
+        maxDrops: () => layer.values.maxDrops,
+        colors: () => layer.values.colors,
+        particleSize: () => layer.values.particleSize,
+        haze: () => layer.values.haze,
       })
     );
 
-  const createRain = () =>
-    h(Container, {
-      width: viewWidth,
-      height: viewHeight,
-    },
+  const createRain = (layer: WeatherLayer) =>
+    h(Container, {},
       h(RainLayer, {
-        texture: createRainTexture(11),
+        texture: createRainTexture(0),
         width: viewWidth,
         height: viewHeight,
-        speed: speedSignal,
-        windDirection: windDirectionSignal,
-        windStrength: windStrengthSignal,
-        density: densitySignal,
-        maxDrops: maxDropsSignal,
-        topDown: topDownSignal,
+        speed: () => layer.values.speed,
+        windDirection: () => layer.values.windDirection,
+        windStrength: () => layer.values.windStrength,
+        density: () => layer.values.density,
+        maxDrops: () => layer.values.maxDrops,
+        topDown: () => layer.values.topDown,
         fallScale: 1.08,
-        topDownTileScale: { x: 0.92, y: 0.92 },
-        sideTileScale: { x: 1.08, y: 1.18 },
-        topDownAlpha: 0.58,
-        sideAlpha: 0.48,
-        blendMode: "screen",
+        topDownTileScale: { x: 1, y: 1 },
+        sideTileScale: { x: 1.1, y: 1.1 },
+        topDownAlpha: 1,
+        sideAlpha: 0.95,
         startX: 0,
         startY: 0,
       }),
       h(RainLayer, {
-        texture: createRainTexture(29),
+        texture: createRainTexture(1),
         width: viewWidth,
         height: viewHeight,
-        speed: speedSignal,
-        windDirection: windDirectionSignal,
-        windStrength: windStrengthSignal,
-        density: densitySignal,
-        maxDrops: maxDropsSignal,
-        topDown: topDownSignal,
+        speed: () => layer.values.speed,
+        windDirection: () => layer.values.windDirection,
+        windStrength: () => layer.values.windStrength,
+        density: () => layer.values.density,
+        maxDrops: () => layer.values.maxDrops,
+        topDown: () => layer.values.topDown,
         fallScale: 0.82,
-        topDownTileScale: { x: 1.25, y: 1.25 },
-        sideTileScale: { x: 1.42, y: 1.55 },
-        topDownAlpha: 0.38,
-        sideAlpha: 0.3,
-        blendMode: "screen",
+        topDownTileScale: { x: 1, y: 1 },
+        sideTileScale: { x: 1.1, y: 1.1 },
+        topDownAlpha: 0.9,
+        sideAlpha: 0.85,
         startX: 53,
         startY: 37,
       }),
       h(RainLayer, {
-        texture: createRainTexture(47),
+        texture: createRainTexture(2),
         width: viewWidth,
         height: viewHeight,
-        speed: speedSignal,
-        windDirection: windDirectionSignal,
-        windStrength: windStrengthSignal,
-        density: densitySignal,
-        maxDrops: maxDropsSignal,
-        topDown: topDownSignal,
+        speed: () => layer.values.speed,
+        windDirection: () => layer.values.windDirection,
+        windStrength: () => layer.values.windStrength,
+        density: () => layer.values.density,
+        maxDrops: () => layer.values.maxDrops,
+        topDown: () => layer.values.topDown,
         fallScale: 0.64,
-        topDownTileScale: { x: 1.7, y: 1.7 },
-        sideTileScale: { x: 1.9, y: 2.1 },
-        topDownAlpha: 0.24,
-        sideAlpha: 0.18,
-        blendMode: "screen",
+        topDownTileScale: { x: 1, y: 1 },
+        sideTileScale: { x: 1.1, y: 1.1 },
+        topDownAlpha: 0.75,
+        sideAlpha: 0.7,
         startX: 101,
         startY: 73,
       }),
       h(RainImpacts, {
         width: viewWidth,
         height: viewHeight,
-        speed: speedSignal,
-        density: densitySignal,
-        maxDrops: maxDropsSignal,
-        topDown: topDownSignal,
-        windDirection: windDirectionSignal,
-        windStrength: windStrengthSignal,
-        blendMode: "screen",
+        speed: () => layer.values.speed,
+        density: () => layer.values.density,
+        maxDrops: () => layer.values.maxDrops,
+        topDown: () => layer.values.topDown,
+        windDirection: () => layer.values.windDirection,
+        windStrength: () => layer.values.windStrength,
       })
     );
 
-  const ShaderLayer = (_props: any) => {
+  const ShaderLayer = ({ layer }: { layer: WeatherLayer }) => {
+    const speedSignal = () => layer.values.speed;
+    const windDirectionSignal = () => layer.values.windDirection;
+    const windStrengthSignal = () => layer.values.windStrength;
+    const densitySignal = () => layer.values.density;
+    const maxDropsSignal = () => layer.values.maxDrops;
+    const heightSignal = () => layer.values.height;
+    const scaleSignal = () => layer.values.scale;
+    const fogOpacitySignal = () => layer.values.fogOpacity;
+    const fogSoftnessSignal = () => layer.values.fogSoftness;
+    const shadowIntensitySignal = () => layer.values.shadowIntensity;
+    const shadowSoftnessSignal = () => layer.values.shadowSoftness;
+    const cloudOpacitySignal = () => layer.values.cloudOpacity;
+    const cloudAltitudeSignal = () => layer.values.cloudAltitude;
+    const sunIntensitySignal = () => layer.values.sunIntensity;
+    const sunAngleSignal = () => layer.values.sunAngle;
+    const raySpreadSignal = () => layer.values.raySpread;
+    const rayTwinkleSignal = () => layer.values.rayTwinkle;
+    const rayTwinkleSpeedSignal = () => layer.values.rayTwinkleSpeed;
+    const rayColorSignal = () => layer.values.rayColor;
+    const rayFanSignal = () => layer.values.rayFan;
+    const rayLengthSignal = () => layer.values.rayLength;
+    const rayDustSignal = () => layer.values.rayDust;
+    const resolutionSignal = () => layer.values.resolution ?? defaultResolution();
+
     /** Makes the shader of an effect, with the current props. */
     const createEffectShader = (effect: string) => {
       let glProgram;
@@ -855,8 +955,8 @@ export const WeatherEffect = (options: any) => {
           uTime: { value: 0, type: "f32" },
           uViewSize: { value: normalizeResolutionValue(resolutionSignal()), type: "vec2<f32>" },
           uSnowSpeed: { value: speedSignal(), type: "f32" },
-          uWindDirection: { value: windDirectionSignal(), type: "f32" },
-          uWindStrength: { value: windStrengthSignal(), type: "f32" },
+          uTravel: { value: [0, 0], type: "vec2<f32>" },
+          uWindForce: { value: 0, type: "f32" },
           uSnowDensity: { value: densitySignal(), type: "f32" },
           uMaxFlakes: { value: maxDropsSignal(), type: "f32" },
           uViewportOrigin: { value: [originX(), originY()], type: "vec2<f32>" },
@@ -929,9 +1029,8 @@ export const WeatherEffect = (options: any) => {
       };
     };
 
-    let shaderEffect: string = effectSignal();
-    let { uniformGroup, shader } = createEffectShader(shaderEffect);
-    const shaderVersion = signal(0);
+    const shaderEffect = layer.effect;
+    const { uniformGroup, shader } = createEffectShader(shaderEffect);
 
     const geometry = new Geometry({
       attributes: {
@@ -946,12 +1045,10 @@ export const WeatherEffect = (options: any) => {
 
     // Cache previous values to avoid unnecessary uniform updates
     let prevResolution = [...normalizeResolutionValue(resolutionSignal())];
-    let prevWindDirection = windDirectionSignal();
-    let prevWindStrength = windStrengthSignal();
+    let travel = [0, timeAccumulator];
     let prevSpeed = speedSignal();
     let prevDensity = densitySignal();
     let prevMaxDrops = maxDropsSignal();
-    let prevTopDown = normalizeTopDownValue(topDownSignal());
     let prevHeight = heightSignal();
     let prevScale = scaleSignal();
     let prevFogOpacity = normalizeFogOpacityValue(fogOpacitySignal());
@@ -970,16 +1067,10 @@ export const WeatherEffect = (options: any) => {
     let prevOriginY = originY();
 
     tick(({ deltaTime }) => {
-      // The effects drawn by a shader replace each other on the same mesh
-      const currentEffect = effectSignal();
-      if (currentEffect !== shaderEffect && SHADER_EFFECTS.has(currentEffect)) {
-        shaderEffect = currentEffect;
-        ({ uniformGroup, shader } = createEffectShader(currentEffect));
-        shaderVersion.update((version) => version + 1);
-      }
-
       // Always update time (required for animation)
       timeAccumulator += deltaTime / 600;
+      // The fog and the clouds have no wind: the gusts push them forward
+      if (shaderEffect === 'fog' || shaderEffect === 'cloud') timeAccumulator += (deltaTime / 600) * layer.gust * 2;
       uniformGroup.uniforms.uTime = timeAccumulator;
 
       // Only update resolution if it changed
@@ -999,48 +1090,17 @@ export const WeatherEffect = (options: any) => {
         }
       }
 
-      // Only update wind if it changed
-      const currentWindDirection = windDirectionSignal();
-      if (currentWindDirection !== prevWindDirection) {
-        uniformGroup.uniforms.uWindDirection = currentWindDirection;
-        prevWindDirection = currentWindDirection;
+      if (shaderEffect === 'snow') {
+        const wind = windDirectionSignal() * windStrengthSignal();
+        travel = [
+          travel[0] + (deltaTime / 600) * wind,
+          travel[1] + (deltaTime / 600) * (speedSignal() * 0.9 + 0.15),
+        ];
+        uniformGroup.uniforms.uTravel = travel;
+        uniformGroup.uniforms.uWindForce = wind;
       }
 
-      // Update wind strength only for rain and snow (fog doesn't use it)
-      if (shaderEffect === 'rain' || shaderEffect === 'snow') {
-        const currentWindStrength = windStrengthSignal();
-        if (currentWindStrength !== prevWindStrength) {
-          uniformGroup.uniforms.uWindStrength = currentWindStrength;
-          prevWindStrength = currentWindStrength;
-        }
-      }
-
-      if (shaderEffect === 'rain') {
-        // Only update rain-specific uniforms if they changed
-        const currentSpeed = speedSignal();
-        if (currentSpeed !== prevSpeed) {
-          uniformGroup.uniforms.uRainSpeed = currentSpeed;
-          prevSpeed = currentSpeed;
-        }
-
-        const currentDensity = densitySignal();
-        if (currentDensity !== prevDensity) {
-          uniformGroup.uniforms.uRainDensity = currentDensity;
-          prevDensity = currentDensity;
-        }
-
-        const currentMaxDrops = maxDropsSignal();
-        if (currentMaxDrops !== prevMaxDrops) {
-          uniformGroup.uniforms.uMaxDrops = currentMaxDrops;
-          prevMaxDrops = currentMaxDrops;
-        }
-
-        const currentTopDown = normalizeTopDownValue(topDownSignal());
-        if (currentTopDown !== prevTopDown) {
-          uniformGroup.uniforms.uRainTopDown = currentTopDown;
-          prevTopDown = currentTopDown;
-        }
-      } else if (shaderEffect === 'snow') {
+      if (shaderEffect === 'snow') {
         // Only update snow-specific uniforms if they changed
         const currentSpeed = speedSignal();
         if (currentSpeed !== prevSpeed) {
@@ -1178,31 +1238,45 @@ export const WeatherEffect = (options: any) => {
     });
 
     return h(Mesh, {
-      blendMode: computed(() => {
-        shaderVersion();
-        return shaderEffect === 'rays' && !("blendMode" in meshProps) ? "add" : "inherit";
-      }),
+      blendMode: shaderEffect === 'rays' && !("blendMode" in meshProps) ? "add" : "inherit",
       geometry,
-      shader: computed(() => {
-        shaderVersion();
-        return shader;
-      }),
+      shader,
       width: viewWidth,
       height: viewHeight,
     });
   };
 
-  const createRenderer = (name: string): any => {
-    if (name === "shader") return h(ShaderLayer, {});
-    return name === "rain" ? createRain() : createParticles(name as WeatherParticleEffect);
+  const createRenderer = (layer: WeatherLayer): any => {
+    if (SHADER_EFFECTS.has(layer.effect)) return h(ShaderLayer, { layer });
+    return layer.effect === "rain" ? createRain(layer) : createParticles(layer);
   };
 
   const { width: _width, ...layerProps } = meshProps;
-  return h(Container, {
-    ...layerProps,
-    x: originX,
-    y: originY,
-  }, loop(computed(() => [renderer()]), createRenderer) as any);
+  const ambienceProps: any = {
+    texture: Texture.WHITE,
+    width: viewWidth,
+    height: viewHeight,
+    blendMode: "multiply",
+    tint: lightTint,
+    visible: computed(() => lightTint() !== 0xffffff),
+  };
+  return h(
+    Root,
+    {
+      ...layerProps,
+      x: originX,
+      y: originY,
+    },
+    h(Sprite, ambienceProps),
+    loop(
+      layerIds,
+      (id: number): any => {
+        const layer = layers.get(id)!;
+        return h(Container, { alpha: layer.alpha }, createRenderer(layer));
+      },
+      { track: (id: number) => id }
+    ) as any
+  );
 };
 
 export const Weather = WeatherEffect;

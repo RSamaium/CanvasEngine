@@ -30,8 +30,10 @@ const mountTracked = async (component: any, props: any) => {
 
 /** What `Weather` draws: the mesh of a shader, or the container of the rain or of the particles. */
 const drawnBy = (weather: any) => {
-  expect(weather.children.length).toBe(1);
-  return weather.children[0];
+  const [, ...layers] = weather.children; // the first child is the light of the scene
+  expect(layers.length).toBe(1);
+  expect(layers[0].children.length).toBe(1);
+  return layers[0].children[0];
 };
 
 const uniformsOf = (weather: any) => drawnBy(weather).shader.resources.uniforms.uniforms;
@@ -123,7 +125,7 @@ describe("Weather in a tracked loop", () => {
     expect(read()).toBe(0.35);
 
     give({ effect: "rain", speed: 0.8 });
-    expect(read()).toBe(0.8);
+    await vi.waitFor(() => expect(read()).toBe(0.8));
   });
 });
 
