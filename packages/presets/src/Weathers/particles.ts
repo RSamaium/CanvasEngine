@@ -7,7 +7,8 @@ export type WeatherParticleEffect =
   | "petals"
   | "fireflies"
   | "spores"
-  | "sand";
+  | "sand"
+  | "bubbles";
 
 export const WEATHER_PARTICLE_EFFECTS: WeatherParticleEffect[] = [
   "embers",
@@ -17,6 +18,7 @@ export const WEATHER_PARTICLE_EFFECTS: WeatherParticleEffect[] = [
   "fireflies",
   "spores",
   "sand",
+  "bubbles",
 ];
 
 export function isWeatherParticleEffect(value: unknown): value is WeatherParticleEffect {
@@ -344,6 +346,25 @@ const sandTextures = () =>
     2
   );
 
+const bubbleTextures = () =>
+  cachedTextures("bubble", () => {
+    const target = createCanvas(32, 32);
+    if (!target) return null;
+    const { canvas, context } = target;
+    const film = context.createRadialGradient(16, 16, 7, 16, 16, 14);
+    film.addColorStop(0, "rgba(255,255,255,0.08)");
+    film.addColorStop(0.75, "rgba(255,255,255,0.35)");
+    film.addColorStop(0.92, "rgba(255,255,255,0.95)");
+    film.addColorStop(1, "rgba(255,255,255,0)");
+    context.fillStyle = film;
+    context.fillRect(0, 0, 32, 32);
+    context.fillStyle = "rgba(255,255,255,0.95)";
+    context.beginPath();
+    context.ellipse(11.5, 10.5, 3, 2, -0.7, 0, Math.PI * 2);
+    context.fill();
+    return canvas;
+  });
+
 export const WEATHER_PARTICLE_STYLES: Record<WeatherParticleEffect, WeatherParticleStyle> = {
   embers: {
     textures: glowTextures,
@@ -455,12 +476,24 @@ export const WEATHER_PARTICLE_STYLES: Record<WeatherParticleEffect, WeatherParti
     ],
     densityScale: 3.4,
   },
+  bubbles: {
+    textures: bubbleTextures,
+    colors: ["#e6faff", "#c4efff", "#ffffff"],
+    blendMode: "normal",
+    size: [0.14, 0.6],
+    fall: [-78, -30],
+    sway: [4, 14],
+    swayFrequency: [0.6, 1.6],
+    alpha: [0.5, 0.9],
+    near: 0.04,
+    densityScale: 0.8,
+  },
 };
 
 const REFERENCE_AREA = 1280 * 720;
 const MARGIN = 48;
 
-function toColorNumber(value: string | number) {
+export function toColorNumber(value: string | number) {
   if (typeof value === "number") return value;
   const hex = value.trim().replace("#", "");
   const full = hex.length === 3 ? hex.split("").map((char) => char + char).join("") : hex;

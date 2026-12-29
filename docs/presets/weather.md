@@ -11,7 +11,11 @@
 - fog (RPG-style)
 - cloud shadows projected on the ground, with an optional overhead cumulus layer
 - light rays (god rays), independent from clouds
+- thunderstorms, with bolts, flashes and an event for the thunder
+- hail, aurora, underwater light and hot air
 - ambient particles: volcano embers, ash, autumn leaves, sakura petals, fireflies, magic spores and sandstorms
+
+Two components go with it: [`WeatherGround`](#ground), a ground which gets wet or white, and [`WeatherCycle`](#weather-cycle), a weather which changes by itself.
 
 Rain mode combines three layers of drops, which lean with the wind, with short ground impact splashes. The drops, the splashes and the flakes have a dark side, so they stay visible on a clear ground such as sand or stone.
 Rain props are read reactively, including `speed`, `windDirection`, `windStrength`, `density`, `maxDrops`, and `topDown`.
@@ -31,6 +35,9 @@ It supports static values and reactive signals, can be used inside or outside `V
 - `CLOUD_PRESETS`
 - `RAYS_PRESETS`
 - `VOLCANO_PRESETS`, `AUTUMN_PRESETS`, `AMBIENT_PRESETS`, `DESERT_PRESETS`
+- `STORM_PRESETS`, `AURORA_PRESETS`, `UNDERWATER_PRESETS`, `HEAT_PRESETS`
+- `WeatherGround`, `useGroundLevels`, `createGroundLevels`, `createGroundMask`
+- `WeatherCycle`, `useWeatherCycle`, `createWeatherCycle`, `TEMPERATE_CYCLE`, `WINTER_CYCLE`
 - `WEATHER_PRESETS` (every group) and `getWeatherPreset(name)`
 
 ## Basic Usage
@@ -59,7 +66,7 @@ The simplest way is the `preset` prop. Explicit props override the preset values
 </Canvas>
 ```
 
-`preset` is read when the component is created. To switch between presets, wrap `Weather` in an `@if` block, or give the item of a tracked `@for` again with another `preset`.
+`preset` is reactive: give it a signal to go from one preset to another. With `transition`, the last one fades out while the new one fades in.
 
 `effect` is reactive: give it a signal to go from one effect to another, such as from `snow` to `rain`, while the component stays mounted.
 
@@ -96,6 +103,10 @@ You can also spread the values yourself:
 - Seasons: `autumnLeaves`, `autumnGust`, `sakuraPetals`, `sakuraStorm`
 - Ambient: `summerFireflies`, `swampFireflies`, `forestSpores`, `enchantedSpores`
 - Desert: `dustWind`, `sandstorm`
+- Storm: `thunderstorm`, `distantStorm`, `dryLightning`, `hailShower`, `hailstorm`
+- Aurora: `northernLights`, `violetAurora`
+- Underwater: `lagoon`, `deepSea`
+- Heat: `desertHeat`, `lavaHeat`
 
 ## Ambient Particles
 
@@ -110,6 +121,7 @@ The `embers`, `ash`, `leaves`, `petals`, `fireflies`, `spores` and `sand` effect
 | `fireflies` | Wandering glows that blink on and off |
 | `spores` | Slow luminous motes floating upward |
 | `sand` | Fast grains following the wind, with sheets of dust |
+| `bubbles` | Bubbles going up, drawn by `underwater` too |
 
 ```html
 <Weather
@@ -244,6 +256,156 @@ These props work with all the effects, and do nothing by default:
 - `ambience` multiplies what is drawn under the weather by a color: dark and blue under the rain, warm with the rays, dark with the fireflies. Choose another one with `ambienceColor`.
 - `transition` fades from one effect to another when `effect` changes. The last effect keeps its own props while it fades out, and the color of the ambience follows.
 
+## Storm
+
+`lightning` is the mean number of strikes in a minute. It works with all the effects, `clear` included:
+
+```html
+<Weather preset="thunderstorm" onLightning={thunder} />
+<Weather effect="clear" lightning={6} />
+
+<script>
+  import { Weather } from '@canvasengine/presets'
+
+  const thunder = ({ delay, power }) => {
+    setTimeout(() => playSound('thunder.ogg', { volume: power }), delay)
+  }
+</script>
+```
+
+`onLightning` receives `{ x, y, distance, delay, power, bolt }`: where the lightning falls (in the world, in a `Viewport`), the distance of the storm in meters, the milliseconds before the thunder, its force from `0` to `1`, and whether a bolt is drawn or only its light.
+
+`lightningFlash` is the light on the scene (`0` keeps the bolts only) and `lightningColor` its color.
+
+::: warning Flashing lights
+Two strikes are always more than one second apart. When the system of the player asks for less motion (`prefers-reduced-motion`), each strike is a single and soft light. Give the players an option which sets `lightningFlash` to `0` too.
+:::
+
+## Hail, Aurora, Underwater and Heat
+
+| Effect | Behavior | Main props |
+|------|---------|---------|
+| `clear` | Draws nothing: a clear sky to go to with `transition` | |
+| `hail` | Stones which fall, bounce on the ground and melt | `speed`, `density`, `maxDrops`, `particleSize`, wind |
+| `aurora` | Curtains of light at the top of the view, better on a dark scene (`ambience`) | `speed`, `height`, `sunIntensity`, `colors` (low and high color) |
+| `underwater` | Color of the water, light of the surface on the ground, waves and bubbles | `speed`, `haze` (color of the water), `sunIntensity` (light), `colors` (water), `density` (bubbles) |
+| `heat` | Hot air which moves the image | `speed`, `density` (force: `120` is normal) |
+
+`heat` and `underwater` put a filter on the `Viewport` around the weather, or on its parent: everything in it moves. Keep the HUD out of it.
+
+## Ground
+
+`WeatherGround` draws what the weather leaves on the ground. The rain makes it darker then draws puddles, the snow covers it little by little, then everything dries and melts. Put it above the map and under the characters:
+
+```html
+<Viewport worldWidth={1920} worldHeight={1280} sortableChildren={true}>
+  <Sprite image="map.png" zIndex={0} />
+  <WeatherGround effect={weather} mask={mask} zIndex={1} />
+  <Hero />
+  <Weather effect={weather} zIndex={5000} />
+</Viewport>
+
+<script>
+  import { signal } from 'canvasengine'
+  import { Weather, WeatherGround, createGroundMask } from '@canvasengine/presets'
+
+  const weather = signal('rain')
+  let ready = null
+  const mask = () => ready
+  createGroundMask('map.png').then((value) => { ready = value })
+</script>
+```
+
+| Prop | Default | Description |
+|------|---------|-------------|
+| `effect` | `'clear'` | Effect of the weather above the ground |
+| `intensity` | `1` | `2` fills the ground twice as fast |
+| `fillTime` | `30` | Seconds of rain or snow to fill the ground |
+| `dryTime` | `60` | Seconds to dry or to melt |
+| `maxSnow` | `1` | The most snow on the ground: `0` for none, `0.2` for some patches, `0.4` for more than half of the ground, `1` to cover everything |
+| `maxWetness` | `1` | The most water on the ground: `0` for a dry ground, `0.3` for a wet ground without puddles, `1` for all the puddles |
+| `wetness`, `snow` | `0` | Water and snow at the start, from `0` to `1` |
+| `levels` | - | Levels made by `useGroundLevels()`, used instead of the ones above |
+| `puddles` | `1` | Amount of puddles, `0` for none |
+| `snowOpacity` | `0.8` | How much the snow hides the map. It only changes the drawing: use `maxSnow` to limit the snow itself |
+| `skyColor` | `'#a9c3e0'` | Color of the sky in the puddles |
+| `mask` | - | Where the ground is: an image of the size of the map (red: touched by the weather, green: puddles), or the result of `createGroundMask()` |
+
+### Snow without a white ground
+
+The snow does not have to cover the map. `Weather` alone never changes the ground: only `WeatherGround` does, up to `maxSnow` and `maxWetness`.
+
+```html
+<!-- Flakes only -->
+<Weather preset="winterSnow" />
+
+<!-- Puddles under the rain, but never a white ground -->
+<WeatherGround effect={weather} maxSnow={0} />
+
+<!-- Some patches of snow, and a wet ground without puddles -->
+<WeatherGround effect={weather} maxSnow={0.2} maxWetness={0.3} />
+```
+
+Both can be signals. With a lower limit, the snow melts and the ground dries little by little. They are options of `useGroundLevels()` too: with `levels`, give them there and not to `WeatherGround`.
+
+### Mask
+
+Without a `mask`, everything drawn under it is touched, the sea and the roofs too. `createGroundMask(image, options)` makes one from the colors of the map: no weather on the water, no puddles on the grass. It takes the blue roofs for water, and does not know the other roofs. Use `accept` to correct it:
+
+```js
+const mask = await createGroundMask('town.png', {
+  accept: ({ surface }, x, y) => isRoof(x, y) ? { cover: 1, puddles: 0 } : surface !== 'water',
+})
+```
+
+### Use the ground in the game
+
+`useGroundLevels()` gives the water and the snow to the game:
+
+```js
+const ground = useGroundLevels({ effect: weather, fillTime: 20 })
+const surface = computed(() => ground.snow() > 0.5 ? 'snow' : 'ground') // for groundCaster
+// <WeatherGround levels={ground} effect={weather} />
+```
+
+## Weather Cycle
+
+`WeatherCycle` is a `Weather` which changes by itself:
+
+```html
+<WeatherCycle states={TEMPERATE_CYCLE} transition={5000} />
+```
+
+Each state has a weather, a duration, and the states which can follow with their chances:
+
+```html
+<Viewport worldWidth={2000} worldHeight={2000}>
+  <WeatherGround effect={cycle.effect} />
+  <WeatherCycle cycle={cycle} onLightning={thunder} />
+</Viewport>
+
+<script>
+  import { WeatherCycle, WeatherGround, useWeatherCycle } from '@canvasengine/presets'
+
+  const cycle = useWeatherCycle({
+    states: {
+      clear: { duration: [60, 180], next: { rain: 1 } },
+      rain: { weather: 'steadyRain', duration: [40, 90], next: { storm: 1, clear: 3 } },
+      storm: { weather: { effect: 'rain', speed: 1.5, lightning: 12 }, duration: 45, next: 'rain' },
+    },
+    start: 'clear',
+    onChange: (state) => console.log(state),
+  })
+</script>
+```
+
+- `cycle.state()` and `cycle.next()` are signals: announce the rain before it comes.
+- `cycle.setState('storm')` changes the weather at once, for a scene of the story. The cycle goes on after it, unless you call `cycle.pause()`.
+- `cycle.setSpeed(2)`, `cycle.pause()`, `cycle.resume()`, `cycle.remaining()` (seconds).
+- `random` gives the numbers: the same ones make the same weather, for all the players of a game for example.
+- `createWeatherCycle()` is the same without the ticker: call `advance(deltaMs)` yourself.
+- `WeatherCycle` takes the options of the cycle too, instead of `cycle`. Its other props go to `Weather`, but `speed`, which is the one of the cycle. `transition` is `5000` by default.
+
 ## Dynamic Control with Signals
 
 ```html
@@ -273,8 +435,8 @@ These props work with all the effects, and do nothing by default:
 
 | Prop | Type | Default | Used by | Description |
 |------|------|---------|---------|-------------|
-| `preset` | `string \| object` | - | all | Built-in preset name (or values object) applied under the other props |
-| `effect` | `string \| Signal<string>` | `'rain'` | all | `'rain'`, `'snow'`, `'fog'`, `'cloud'`, `'rays'`, `'embers'`, `'ash'`, `'leaves'`, `'petals'`, `'fireflies'`, `'spores'`, `'sand'` |
+| `preset` | `string \| object \| Signal` | - | all | Built-in preset name (or values object) applied under the other props |
+| `effect` | `string \| Signal<string>` | `'rain'` | all | `'rain'`, `'snow'`, `'fog'`, `'cloud'`, `'rays'`, `'embers'`, `'ash'`, `'leaves'`, `'petals'`, `'fireflies'`, `'spores'`, `'sand'`, `'bubbles'`, `'hail'`, `'aurora'`, `'underwater'`, `'heat'`, `'clear'` |
 | `speed` | `number \| Signal<number>` | `0.5` | all | Movement/fall speed |
 | `windDirection` | `number \| Signal<number>` | `0.0` | rain/snow/particles | Horizontal wind direction |
 | `windStrength` | `number \| Signal<number>` | `0.2` | rain/snow/particles | Wind influence |
@@ -300,7 +462,11 @@ These props work with all the effects, and do nothing by default:
 | `gusts` | `number \| Signal<number>` | `0` | all but rays | Force added to the wind by the gusts (`0` = steady wind) |
 | `ambience` | `number \| Signal<number>` | `0` | all | How much the light of the effect colors the scene (`0` to `1`) |
 | `ambienceColor` | `string \| number \| Signal` | color of the effect | all | Light color |
-| `transition` | `number \| Signal<number>` | `0` | all | Milliseconds to fade from one effect to another |
+| `transition` | `number \| Signal<number>` | `0` | all | Milliseconds to fade from one effect, or one preset, to another |
+| `lightning` | `number \| Signal<number>` | `0` | all | Mean number of strikes in a minute |
+| `lightningFlash` | `number \| Signal<number>` | `0.7` | all | Light of the strikes on the scene (`0` to `1`) |
+| `lightningColor` | `string \| number \| Signal` | `'#cfdcff'` | all | Color of the lightning |
+| `onLightning` | `(strike) => void` | - | all | Called at each strike |
 | `resolution` | `[number, number] \| Signal<[number, number]>` | auto | all | Override internal resolution |
 
 ### Forwarded display props

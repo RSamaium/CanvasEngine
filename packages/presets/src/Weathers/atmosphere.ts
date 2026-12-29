@@ -12,6 +12,11 @@ const AMBIENCE_COLORS: Record<string, number> = {
   fireflies: 0x4f649c,
   spores: 0x6f93ac,
   sand: 0xe2bf86,
+  hail: 0x8a9bb8,
+  aurora: 0x4a5f96,
+  underwater: 0x5f9fc4,
+  bubbles: 0x5f9fc4,
+  heat: 0xffe0b0,
 };
 
 const clamp01 = (value: number) => Math.min(Math.max(value, 0), 1);

@@ -11,11 +11,11 @@ import {
   computed,
   loop,
   mount,
-  effect as watchEffect,
 } from "canvasengine";
 import {
   Container as PixiContainer,
   Geometry,
+  type GlProgram,
   Graphics as PixiGraphics,
   Shader,
   TilingSprite as PixiTilingSprite,
@@ -27,23 +27,39 @@ import { addGust, ambienceLight, gustAt, toTint } from "./atmosphere";
 import { createSnowShader } from "./snow";
 import { createFogShader, createCloudShader } from "./fog";
 import { createRaysShader } from "./rays";
+import { createAuroraShader } from "./aurora";
+import { createUnderwaterShader } from "./underwater";
+import { createDistortion, DISTORTIONS } from "./distortion";
+import { WeatherHailField } from "./hail";
+import { LightningField, type LightningStrike } from "./lightning";
+import { Root, useVisibleArea } from "./view";
 import {
   WEATHER_PARTICLE_EFFECTS,
   WeatherParticleField,
   isWeatherParticleEffect,
+  toColorNumber,
   type WeatherParticleEffect,
 } from "./particles";
 
 export { WEATHER_PARTICLE_EFFECTS, WeatherParticleField };
-export type { WeatherParticleEffect };
+export type { WeatherParticleEffect, LightningStrike };
+export { WeatherHailField };
+export * from "./ground";
+export * from "./cycle";
 
 /** The effects drawn by a shader on a mesh */
 const SHADER_EFFECTS = new Set(["snow", "fog", "cloud", "rays"]);
+
+/** The other effects than the shaders and the particles. `clear` draws nothing. */
+const OTHER_EFFECTS = ["clear", "rain", "hail", "aurora", "underwater", "heat"];
+
+const SUPPORTED_EFFECTS = [...OTHER_EFFECTS, ...SHADER_EFFECTS, ...WEATHER_PARTICLE_EFFECTS].join(", ");
 
 /** An effect on the screen. During a transition, the last effect fades out while the new one fades in. */
 type WeatherLayer = {
   id: number;
   effect: string;
+  preset: unknown;
   /** The props, read at each tick. They stay as they are once the effect is replaced. */
   values: Record<string, any>;
   /** The time of the gusts, added to the time of the fog and the clouds */
@@ -441,7 +457,7 @@ const PARTICLE_LAYER_INPUTS = [
 
 class WeatherParticleLayer extends DisplayObject(PixiContainer) {
   private tickLifecycle = new TickLifecycle();
-  private field?: WeatherParticleField;
+  private field?: WeatherParticleField | WeatherHailField;
   private inputs: Record<string, any> = {};
 
   onUpdate(props: any) {
@@ -459,7 +475,7 @@ class WeatherParticleLayer extends DisplayObject(PixiContainer) {
       const input = element.propObservables?.[key] ?? element.props[key];
       if (input !== undefined) this.inputs[key] = input;
     }
-    this.field = new WeatherParticleField(element.props.effect);
+    this.field = element.props.effect === "hail" ? new WeatherHailField() : new WeatherParticleField(element.props.effect);
     this.addChild(this.field);
 
     this.tickLifecycle.subscribe(element.props.context?.tick?.observable?.subscribe(({ value }: any) => {
@@ -491,14 +507,50 @@ registerComponent("WeatherParticleLayer", WeatherParticleLayer);
 
 const WeatherParticles = (props: any) => createComponent("WeatherParticleLayer", props);
 
-/** The root of the weather. It covers the view: the layout of its parent does not put it next to the other children. */
-class WeatherRoot extends DisplayObject(PixiContainer) {
-  disableLayout = true;
+/** Only functions: the engine reads the signals it finds in the props of an element. */
+type Storm = {
+  values: () => Record<string, any>;
+  view: () => { width: number; height: number; x: number; y: number };
+  setLight: (light: number) => void;
+  strike: (strike: LightningStrike) => void;
+};
+
+const prefersLessMotion = () =>
+  typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true;
+
+class WeatherLightningLayer extends DisplayObject(PixiContainer) {
+  private tickLifecycle = new TickLifecycle();
+
+  async onMount(element: any, index?: number) {
+    const generation = this.tickLifecycle.begin();
+    await super.onMount(element, index);
+    if (this.destroyed || !this.tickLifecycle.isCurrent(generation)) return;
+    const storm: Storm = element.props.storm;
+    const field = new LightningField();
+    this.addChild(field);
+    this.tickLifecycle.subscribe(element.props.context?.tick?.observable?.subscribe(({ value }: any) => {
+      const values = storm.values();
+      field.update(value?.deltaTime ?? 16.67, {
+        ...storm.view(),
+        rate: Math.max(0, Number(values.lightning) || 0),
+        flash: Number(values.lightningFlash) || 0,
+        color: toColorNumber(values.lightningColor),
+        soft: prefersLessMotion(),
+        onStrike: storm.strike,
+      });
+      storm.setLight(field.light);
+    }));
+  }
+
+  async onDestroy(parent: any, afterDestroy: any) {
+    this.tickLifecycle.end();
+    await super.onDestroy(parent, afterDestroy);
+  }
 }
 
-registerComponent("WeatherRoot", WeatherRoot);
+registerComponent("WeatherLightningLayer", WeatherLightningLayer);
 
-const Root = (props: any) => createComponent("WeatherRoot", props);
+const Lightning = (props: any) => createComponent("WeatherLightningLayer", props);
 
 export const RAIN_PRESETS = {
   lightRain: { effect: "rain", speed: 0.35, windDirection: 0.1, windStrength: 0.15, density: 110, maxDrops: 90 },
@@ -566,6 +618,29 @@ export const DESERT_PRESETS = {
   sandstorm: { effect: "sand", speed: 1, windDirection: 1, windStrength: 0.9, density: 320, maxDrops: 900, haze: 1.6 },
 } as const;
 
+export const STORM_PRESETS = {
+  thunderstorm: { effect: "rain", speed: 1.2, windDirection: 0.6, windStrength: 0.65, density: 290, maxDrops: 150, lightning: 9, gusts: 0.5, ambience: 0.75 },
+  distantStorm: { effect: "rain", speed: 0.5, windDirection: 0.2, windStrength: 0.25, density: 130, maxDrops: 100, lightning: 5, lightningFlash: 0.4, ambience: 0.5 },
+  dryLightning: { effect: "clear", lightning: 8, ambience: 0.6, ambienceColor: "#77709c" },
+  hailShower: { effect: "hail", speed: 0.5, windDirection: 0.3, windStrength: 0.2, density: 110, maxDrops: 240 },
+  hailstorm: { effect: "hail", speed: 1, windDirection: 0.7, windStrength: 0.6, density: 280, maxDrops: 420, lightning: 6, ambience: 0.6 },
+} as const;
+
+export const AURORA_PRESETS = {
+  northernLights: { effect: "aurora", speed: 0.5, height: 1, sunIntensity: 0.8, ambience: 0.85 },
+  violetAurora: { effect: "aurora", speed: 0.7, height: 1, sunIntensity: 0.85, ambience: 0.85, colors: ["#5ad1ff", "#c44bff"] },
+} as const;
+
+export const UNDERWATER_PRESETS = {
+  lagoon: { effect: "underwater", speed: 0.5, density: 60, maxDrops: 80, haze: 1, sunIntensity: 0.85 },
+  deepSea: { effect: "underwater", speed: 0.3, density: 90, maxDrops: 110, haze: 1.7, sunIntensity: 0.35, colors: ["#06305e"] },
+} as const;
+
+export const HEAT_PRESETS = {
+  desertHeat: { effect: "heat", speed: 0.5, density: 110 },
+  lavaHeat: { effect: "heat", speed: 0.9, density: 200, ambience: 0.5, ambienceColor: "#ff9a66" },
+} as const;
+
 export const WEATHER_PRESETS = {
   rain: RAIN_PRESETS,
   snow: SNOW_PRESETS,
@@ -576,6 +651,10 @@ export const WEATHER_PRESETS = {
   autumn: AUTUMN_PRESETS,
   ambient: AMBIENT_PRESETS,
   desert: DESERT_PRESETS,
+  storm: STORM_PRESETS,
+  aurora: AURORA_PRESETS,
+  underwater: UNDERWATER_PRESETS,
+  heat: HEAT_PRESETS,
 } as const;
 
 type WeatherPresetGroups = typeof WEATHER_PRESETS;
@@ -590,21 +669,44 @@ export function getWeatherPreset(name: string): Record<string, any> | undefined 
   return undefined;
 }
 
+/** The props given by all the presets, for a preset which changes. */
+const PRESET_KEYS = [
+  ...new Set(Object.values(WEATHER_PRESETS).flatMap((group) => Object.values(group).flatMap((preset) => Object.keys(preset)))),
+];
+
+/** A preset by its name, or the props themselves. */
+export function resolveWeatherPreset(preset: unknown): Record<string, any> {
+  if (typeof preset !== "string") return (preset as Record<string, any>) ?? {};
+  const values = getWeatherPreset(preset);
+  if (!values) throw new Error(`Unknown weather preset: ${preset}`);
+  return values;
+}
+
 /**
  * Applies `preset` values under the explicitly passed props,
  * so `<Weather preset="autumnGust" windDirection={-1} />` only overrides the wind.
+ * With a signal or a function, the weather follows the preset.
  */
 function applyWeatherPreset(options: any) {
-  if (!options || typeof options !== "object" || !("preset" in options)) return options;
-  const { preset, ...rest } = options;
-  const presetValue = resolveValue(preset);
-  const values = typeof presetValue === "string" ? getWeatherPreset(presetValue) : presetValue;
-  if (typeof presetValue === "string" && !values) {
-    throw new Error(`Unknown weather preset: ${presetValue}`);
-  }
-  return { ...(values ?? {}), ...rest };
-}
+  if (!options || typeof options !== "object") return options;
+  const { onLightning, ...props } = options;
+  // A listener is not a reactive value: it is given by a function, not called to be read
+  if (onLightning) props.onLightning = () => onLightning;
+  if (!("preset" in props)) return props;
 
+  const { preset } = props;
+  if (typeof preset !== "function") return { ...resolveWeatherPreset(preset), ...props };
+
+  let known = resolveWeatherPreset(preset());
+  const read = (key: string) => () => {
+    const next = preset();
+    // A wrong name must not stop the game while it runs: the last weather stays
+    known = typeof next === "string" ? getWeatherPreset(next) ?? known : next ?? {};
+    return resolveValue(known[key]);
+  };
+  const values = Object.fromEntries([...PRESET_KEYS, ...Object.keys(known)].map((key) => [key, read(key)]));
+  return { ...values, ...props };
+}
 
 /**
  * Weather Effect Component (optimized)
@@ -642,55 +744,16 @@ export const WeatherEffect = (options: any) => {
     gusts: 0,  // Force added to the wind by the gusts (0 = steady wind)
     ambience: 0,  // How much the light of the effect colors the scene (0 = not at all)
     ambienceColor: undefined,  // Light color (default: the one of the effect)
-    transition: 0,  // Milliseconds to go from one effect to another
+    transition: 0,  // Milliseconds to go from one effect, or one preset, to another
+    preset: undefined,
+    lightning: 0,  // Mean number of strikes in a minute (0 = none)
+    lightningFlash: 0.7,  // Light of the strikes on the scene (0 = only the bolts)
+    lightningColor: "#cfdcff",
+    onLightning: undefined,  // Called at each strike
   });
 
-  // Auto-detect resolution from canvas if not provided
-  const defaultResolution = signal([1000, 1000]);
-  const viewWidth = signal(defaultResolution()[0]);
-  const viewHeight = signal(defaultResolution()[1]);
-  const originX = signal(0);
-  const originY = signal(0);
-  let viewportRef: any;
-
-  // Try to get canvas size from context if available
-  mount((element) => {
-    const context = element.props.context;
-    let parent = element.parent;
-    let isInsideViewport = false;
-    while (parent) {
-      if (parent.tag === "Viewport") {
-        isInsideViewport = true;
-        break;
-      }
-      parent = parent.parent;
-    }
-    viewportRef = isInsideViewport ? context?.viewport : undefined;
-    if (viewportRef?.getVisibleBounds) {
-      const bounds = viewportRef.getVisibleBounds();
-      if (bounds && bounds.width > 0 && bounds.height > 0) {
-        defaultResolution.set([bounds.width, bounds.height]);
-        viewWidth.set(bounds.width);
-        viewHeight.set(bounds.height);
-        originX.set(bounds.x);
-        originY.set(bounds.y);
-      }
-    }
-    if (context?.canvasSize) {
-      watchEffect(() => {
-        const size = context.canvasSize();
-        if (size && size.width > 0 && size.height > 0) {
-          if (!viewportRef?.getVisibleBounds) {
-            defaultResolution.set([size.width, size.height]);
-            viewWidth.set(size.width);
-            viewHeight.set(size.height);
-            originX.set(0);
-            originY.set(0);
-          }
-        }
-      });
-    }
-  });
+  const area = useVisibleArea();
+  const { width: viewWidth, height: viewHeight, x: originX, y: originY } = area;
 
   const colorToVec3 = (value: any) => {
     if (typeof value === "number") return [((value >> 16) & 255) / 255, ((value >> 8) & 255) / 255, (value & 255) / 255];
@@ -739,11 +802,11 @@ export const WeatherEffect = (options: any) => {
   };
 
   const isKnownEffect = (effect: string) =>
-    effect === "rain" || SHADER_EFFECTS.has(effect) || isWeatherParticleEffect(effect);
+    OTHER_EFFECTS.includes(effect) || SHADER_EFFECTS.has(effect) || isWeatherParticleEffect(effect);
 
   if (!isKnownEffect(props.effect())) {
     throw new Error(
-      `Unknown weather effect: ${props.effect()}. Supported: rain, snow, fog, cloud, rays, ${WEATHER_PARTICLE_EFFECTS.join(", ")}`
+      `Unknown weather effect: ${props.effect()}. Supported: ${SUPPORTED_EFFECTS}`
     );
   }
 
@@ -762,7 +825,7 @@ export const WeatherEffect = (options: any) => {
 
   const createLayer = (effect: string, alpha: number): WeatherLayer => {
     const gust = readGust();
-    return { id: ++lastLayerId, effect, values: readValues(gust), gust, alpha: signal(alpha) };
+    return { id: ++lastLayerId, effect, preset: props.preset(), values: readValues(gust), gust, alpha: signal(alpha) };
   };
 
   let current = createLayer(props.effect(), 1);
@@ -773,6 +836,21 @@ export const WeatherEffect = (options: any) => {
   let light = readLight();
   const lightTint = signal(toTint(light));
 
+  let stormLight = 0;
+  const storm: Storm = {
+    values: () => current.values,
+    view: () => ({ width: viewWidth(), height: viewHeight(), x: originX(), y: originY() }),
+    setLight: (value) => {
+      stormLight = value;
+    },
+    strike: (strike) => {
+      const listener: any = props.onLightning();
+      if (typeof listener === "function") listener(strike);
+    },
+  };
+  /** The lightning is only drawn for the weathers which have some */
+  const storms = signal<number[]>([]);
+
   /** Shows the effect asked by the props, and moves the transition forward. */
   const updateLayers = (deltaTime: number) => {
     const duration = Math.max(0, Number(props.transition()) || 0);
@@ -780,7 +858,9 @@ export const WeatherEffect = (options: any) => {
     const effect = props.effect();
     let changed = false;
 
-    if (effect !== current.effect && isKnownEffect(effect)) {
+    // Two presets of the same effect can be very different: they need a transition too
+    const isOther = effect !== current.effect || (duration > 0 && props.preset() !== current.preset);
+    if (isOther && isKnownEffect(effect)) {
       current = createLayer(effect, duration > 0 ? 0 : 1);
       layers.set(current.id, current);
       changed = true;
@@ -804,7 +884,8 @@ export const WeatherEffect = (options: any) => {
     const remaining = 1 - current.alpha() + step;
     const progress = remaining > step ? step / remaining : 1;
     light = light.map((channel, index) => channel + (target[index] - channel) * progress);
-    const tint = toTint(light);
+    // A strike lights up what the ambience darkens
+    const tint = toTint(light.map((channel) => channel + (1 - channel) * stormLight));
     if (tint !== lightTint()) lightTint.set(tint);
   };
 
@@ -812,30 +893,16 @@ export const WeatherEffect = (options: any) => {
     time += deltaTime / 1000;
     updateLayers(deltaTime);
 
+    if (Number(current.values.lightning) > 0 && storms().length === 0) storms.set([1]);
+
     // Keep the weather layer on the visible area when placed inside a Viewport
-    if (viewportRef?.getVisibleBounds) {
-      const bounds = viewportRef.getVisibleBounds();
-      if (bounds && bounds.width > 0 && bounds.height > 0) {
-        const nextWidth = bounds.width;
-        const nextHeight = bounds.height;
-        const nextOriginX = bounds.x;
-        const nextOriginY = bounds.y;
-        if (nextWidth !== viewWidth()) viewWidth.set(nextWidth);
-        if (nextHeight !== viewHeight()) viewHeight.set(nextHeight);
-        if (nextOriginX !== originX()) originX.set(nextOriginX);
-        if (nextOriginY !== originY()) originY.set(nextOriginY);
-        const currentResolution = defaultResolution();
-        if (currentResolution[0] !== nextWidth || currentResolution[1] !== nextHeight) {
-          defaultResolution.set([nextWidth, nextHeight]);
-        }
-      }
-    }
+    area.update();
   });
 
-  const createParticles = (layer: WeatherLayer) =>
+  const createParticles = (layer: WeatherLayer, particles = layer.effect, colors = () => layer.values.colors) =>
     h(Container, {},
       h(WeatherParticles, {
-        effect: layer.effect,
+        effect: particles,
         width: viewWidth,
         height: viewHeight,
         cameraX: originX,
@@ -845,7 +912,7 @@ export const WeatherEffect = (options: any) => {
         windStrength: () => layer.values.windStrength,
         density: () => layer.values.density,
         maxDrops: () => layer.values.maxDrops,
-        colors: () => layer.values.colors,
+        colors,
         particleSize: () => layer.values.particleSize,
         haze: () => layer.values.haze,
       })
@@ -942,7 +1009,7 @@ export const WeatherEffect = (options: any) => {
     const rayFanSignal = () => layer.values.rayFan;
     const rayLengthSignal = () => layer.values.rayLength;
     const rayDustSignal = () => layer.values.rayDust;
-    const resolutionSignal = () => layer.values.resolution ?? defaultResolution();
+    const resolutionSignal = () => layer.values.resolution ?? [viewWidth(), viewHeight()];
 
     /** Makes the shader of an effect, with the current props. */
     const createEffectShader = (effect: string) => {
@@ -1013,7 +1080,7 @@ export const WeatherEffect = (options: any) => {
         };
       } else {
         throw new Error(
-          `Unknown weather effect: ${effect}. Supported: rain, snow, fog, cloud, rays, ${WEATHER_PARTICLE_EFFECTS.join(", ")}`
+          `Unknown weather effect: ${effect}. Supported: ${SUPPORTED_EFFECTS}`
         );
       }
 
@@ -1246,9 +1313,108 @@ export const WeatherEffect = (options: any) => {
     });
   };
 
+  /** A mesh on the view, with a shader whose uniforms are all read at each tick. */
+  const ViewShader = ({ layer, program, read, blendMode }: {
+    layer: WeatherLayer;
+    program: GlProgram;
+    read: () => Record<string, [string, any]>;
+    blendMode?: string;
+  }) => {
+    let time = Math.random() * 40;
+    const uniforms = (): Record<string, [string, any]> => ({
+      uTime: ["f32", time],
+      uViewSize: ["vec2<f32>", normalizeResolutionValue(layer.values.resolution ?? [viewWidth(), viewHeight()])],
+      ...read(),
+    });
+    const group = new UniformGroup(
+      Object.fromEntries(Object.entries(uniforms()).map(([name, [type, value]]) => [name, { type, value }])) as any
+    );
+    tick(({ deltaTime }) => {
+      time += deltaTime / 1000;
+      const values = uniforms();
+      for (const name in values) (group.uniforms as any)[name] = values[name][1];
+    });
+    return h(Mesh, {
+      blendMode: blendMode && !("blendMode" in meshProps) ? blendMode : "inherit",
+      geometry: new Geometry({
+        attributes: { aPosition: [0, 0, 1, 0, 1, 1, 0, 1], aUV: [0, 0, 1, 0, 1, 1, 0, 1] },
+        indexBuffer: [0, 1, 2, 0, 2, 3],
+      }),
+      shader: new Shader({ glProgram: program, resources: { uniforms: group } }),
+      width: viewWidth,
+      height: viewHeight,
+    } as any);
+  };
+
+  /** Moves the image of the scene around the weather, as long as the layer is on the screen. */
+  const SceneDistortion = ({ layer, strength }: { layer: WeatherLayer; strength: () => number }) => {
+    const distortion = createDistortion(DISTORTIONS[layer.effect]);
+    tick(({ deltaTime }) => {
+      distortion.attach(area.scene());
+      const speed = Math.max(0, Number(layer.values.speed) || 0) * 2;
+      distortion.update((Math.min(deltaTime, 100) / 1000) * speed, layer.alpha() * strength());
+    });
+    mount(() => () => {
+      distortion.detach();
+      distortion.filter.destroy();
+    });
+    return h(Container);
+  };
+
+  const createAurora = (layer: WeatherLayer) =>
+    h(ViewShader, {
+      layer,
+      program: createAuroraShader(),
+      blendMode: "add",
+      read: () => {
+        const [low = "#46ffb0", high = "#8a5cff"] = layer.values.colors ?? [];
+        return {
+          uSpeed: ["f32", Number(layer.values.speed) || 0],
+          uIntensity: ["f32", normalizeSunIntensityValue(layer.values.sunIntensity)],
+          uHeight: ["f32", normalizeHeightValue(layer.values.height)],
+          uLowColor: ["vec3<f32>", colorToVec3(low)],
+          uHighColor: ["vec3<f32>", colorToVec3(high)],
+        };
+      },
+    });
+
+  const createUnderwater = (layer: WeatherLayer) =>
+    h(Container, {},
+      h(SceneDistortion, { layer, strength: () => 1 }),
+      h(ViewShader, {
+        layer,
+        program: createUnderwaterShader(),
+        read: () => ({
+          uSpeed: ["f32", Number(layer.values.speed) || 0],
+          uViewportOrigin: ["vec2<f32>", [originX(), originY()]],
+          uCaustics: ["f32", normalizeSunIntensityValue(layer.values.sunIntensity)],
+          uHaze: ["f32", Math.max(0, Number(layer.values.haze) || 0)],
+          uWaterColor: ["vec3<f32>", colorToVec3(layer.values.colors?.[0] ?? "#0d5f96")],
+        }),
+      }),
+      // `colors` is the color of the water: the bubbles keep their own
+      createParticles(layer, "bubbles", () => undefined)
+    );
+
   const createRenderer = (layer: WeatherLayer): any => {
     if (SHADER_EFFECTS.has(layer.effect)) return h(ShaderLayer, { layer });
-    return layer.effect === "rain" ? createRain(layer) : createParticles(layer);
+    switch (layer.effect) {
+      case "clear":
+        return h(Container);
+      case "rain":
+        return createRain(layer);
+      case "aurora":
+        return createAurora(layer);
+      case "underwater":
+        return createUnderwater(layer);
+      case "heat":
+        return h(SceneDistortion, {
+          layer,
+          strength: () => Math.min(Math.max((Number(layer.values.density) || 0) / 120, 0), 3),
+        });
+      default:
+        return createParticles(layer);
+    }
   };
 
   const { width: _width, ...layerProps } = meshProps;
@@ -1275,7 +1441,8 @@ export const WeatherEffect = (options: any) => {
         return h(Container, { alpha: layer.alpha }, createRenderer(layer));
       },
       { track: (id: number) => id }
-    ) as any
+    ) as any,
+    loop(storms, () => h(Lightning, { storm }) as any, { track: (id: number) => id }) as any
   );
 };
 

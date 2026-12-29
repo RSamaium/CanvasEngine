@@ -46,6 +46,7 @@ export const EXAMPLES: ExampleDefinition[] = [
   { slug: 'dom-sprite', title: 'DOM Sprite', load: () => import('./test.ce') },
   { slug: 'tiled', title: 'Tiled Map', load: () => import('./tiled.ce') },
   { slug: 'weather', title: 'Weather · Preset Lab', load: () => import('./weather.ce') },
+  { slug: 'weather-cycle', title: 'Weather · Cycle & Ground', load: () => import('./weather-cycle.ce') },
   { slug: 'night-town', title: 'Day & Night · Town', load: () => import('./night-town.ce') },
   { slug: 'beach', title: 'Beach · Ground effects', load: () => import('./beach.ce') },
   { slug: 'showcase', title: 'Showcase (docs screenshots)', load: () => import('./showcase.ce') },
