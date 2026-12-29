@@ -1,5 +1,6 @@
-import { h, signal, Sprite, tick, useProps } from "canvasengine";
+import { computed, h, signal, Sprite, tick } from "canvasengine";
 import { Texture } from "pixi.js";
+import { useReplaceableProps } from "./replaceableProps";
 
 type FogColor = [number, number, number, number];
 type FogVisibilityState = "visible" | "explored" | "unknown";
@@ -141,21 +142,34 @@ const resolveSources = (input: VisionSource[] | (() => VisionSource[])) => {
 };
 
 export function FogOfWar(options: FogOfWarProps) {
+  const { props, rest: spriteProps } = useReplaceableProps(options, {
+    mapWidth: undefined,
+    mapHeight: undefined,
+    tileSize: 32,
+    smooth: true,
+    renderScale: 2,
+    edgeSoftness: 22,
+    visionSources: [],
+    colors: {},
+    updateHz: 15,
+    initialExplored: false,
+    controller: undefined,
+    obstacleMap: undefined,
+  });
   const {
     mapWidth,
     mapHeight,
-    tileSize = signal(32),
-    smooth = signal(true),
-    renderScale = signal(2),
-    edgeSoftness = signal(22),
-    visionSources = signal([]),
-    colors = signal({}),
-    updateHz = signal(15),
-    initialExplored = signal(false),
-    controller = undefined,
-    obstacleMap = undefined,
-    ...spriteProps
-  } = useProps(options);
+    tileSize,
+    smooth,
+    renderScale,
+    edgeSoftness,
+    visionSources,
+    colors,
+    updateHz,
+    initialExplored,
+    controller,
+    obstacleMap,
+  } = props;
 
   // Placeholder for phase 2 LOS support with blocking tiles.
   void obstacleMap;
@@ -295,11 +309,10 @@ export function FogOfWar(options: FogOfWarProps) {
       activeControllerInternals = activeController
         ? fogControllerRegistry.get(activeController) ?? null
         : null;
-      if (activeControllerInternals) {
-        activeControllerInternals.setSampler(sampleFog);
-      }
       notify = true;
     }
+    // A tracked loop makes a copy of this component when its item changes, and the copy takes the controller
+    activeControllerInternals?.setSampler(sampleFog);
     if (notify && activeControllerInternals) {
       activeControllerInternals.notifyUpdate();
     }
@@ -468,11 +481,12 @@ export function FogOfWar(options: FogOfWarProps) {
 
   return h(Sprite, {
     ...spriteProps,
-    texture: fogTexture,
+    // Computed: a tracked loop gives the plain values of a copy of this component, never mounted, to the visible sprite
+    texture: computed(() => fogTexture),
     x: 0,
     y: 0,
-    width: Math.max(1, Number(resolveValue(mapWidth)) || 1),
-    height: Math.max(1, Number(resolveValue(mapHeight)) || 1),
+    width: computed(() => Math.max(1, Number(resolveValue(mapWidth)) || 1)),
+    height: computed(() => Math.max(1, Number(resolveValue(mapHeight)) || 1)),
     roundPixels: true,
   });
 }

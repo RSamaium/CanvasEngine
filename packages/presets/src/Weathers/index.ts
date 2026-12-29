@@ -3,11 +3,12 @@ import {
   createComponent,
   DisplayObject,
   tick,
-  useProps,
   h,
   Mesh,
   registerComponent,
   signal,
+  computed,
+  loop,
   mount,
   effect as watchEffect,
 } from "canvasengine";
@@ -20,6 +21,7 @@ import {
   Texture,
   UniformGroup,
 } from "pixi.js";
+import { useReplaceableProps } from "../replaceableProps";
 import { createSnowShader } from "./snow";
 import { createFogShader, createCloudShader } from "./fog";
 import { createRaysShader } from "./rays";
@@ -32,6 +34,9 @@ import {
 
 export { WEATHER_PARTICLE_EFFECTS, WeatherParticleField };
 export type { WeatherParticleEffect };
+
+/** The effects drawn by a shader on a mesh */
+const SHADER_EFFECTS = new Set(["snow", "fog", "cloud", "rays"]);
 
 const rainTextures = new Map<number, Texture>();
 
@@ -549,37 +554,65 @@ function applyWeatherPreset(options: any) {
  * Weather Effect Component (optimized)
  */
 export const WeatherEffect = (options: any) => {
+  const { props, rest: meshProps } = useReplaceableProps(applyWeatherPreset(options), {
+    effect: "rain",
+    speed: 0.5,
+    windDirection: 0,
+    windStrength: 0.2,
+    density: 120,  // Reduced default density for better performance
+    maxDrops: 80,  // Reduced default maxDrops for better performance
+    topDown: true,  // Full-screen rain tuned for top-down maps by default
+    height: 1,  // Fog/cloud bank fullness (0 = sparse, 1 = full)
+    scale: 2,  // Fog noise scale parameter
+    fogOpacity: 0.38,  // Maximum fog opacity
+    fogSoftness: 0.7,  // Fog bank edge softness
+    shadowIntensity: 0.38,  // Cloud shadow opacity on the ground
+    shadowSoftness: 0.65,  // Cloud shadow edge softness
+    cloudOpacity: 0,  // Optional visible overhead cloud layer
+    cloudAltitude: 0.55,  // Cloud-to-shadow projection distance
+    sunIntensity: 0.85,  // Cloud sunlight shaft intensity
+    sunAngle: 0.85,  // Cloud sunlight direction angle in radians
+    raySpread: 1,  // Cloud sunlight ray spread
+    rayTwinkle: 0.45,  // Cloud sunlight twinkle amount
+    rayTwinkleSpeed: 1,  // Cloud sunlight twinkle speed
+    rayColor: "#fff1c7",  // Rays: light color
+    rayFan: 0,  // Rays: 0 = parallel sun shafts, 1 = fan opening from a corner
+    rayLength: 1,  // Rays: how far beams travel before fading
+    rayDust: 0.6,  // Rays: amount of lit dust motes
+    colors: undefined,  // Particle effects: custom tint palette
+    particleSize: 1,  // Particle effects: size multiplier
+    haze: 1,  // Particle effects: background haze multiplier (embers, ash, sand)
+    resolution: undefined,
+  });
   const {
-    effect: effectType = signal('rain'),
-    speed = signal(0.5),
-    windDirection = signal(0.0),
-    windStrength = signal(0.2),
-    density = signal(120.0),  // Reduced default density for better performance
-    maxDrops = signal(80.0),  // Reduced default maxDrops for better performance
-    topDown = signal(true),  // Full-screen rain tuned for top-down maps by default
-    height = signal(1.0),  // Fog/cloud bank fullness (0 = sparse, 1 = full)
-    scale = signal(2.0),  // Fog noise scale parameter
-    fogOpacity = signal(0.38),  // Maximum fog opacity
-    fogSoftness = signal(0.7),  // Fog bank edge softness
-    shadowIntensity = signal(0.38),  // Cloud shadow opacity on the ground
-    shadowSoftness = signal(0.65),  // Cloud shadow edge softness
-    cloudOpacity = signal(0.0),  // Optional visible overhead cloud layer
-    cloudAltitude = signal(0.55),  // Cloud-to-shadow projection distance
-    sunIntensity = signal(0.85),  // Cloud sunlight shaft intensity
-    sunAngle = signal(0.85),  // Cloud sunlight direction angle in radians
-    raySpread = signal(1.0),  // Cloud sunlight ray spread
-    rayTwinkle = signal(0.45),  // Cloud sunlight twinkle amount
-    rayTwinkleSpeed = signal(1.0),  // Cloud sunlight twinkle speed
-    rayColor = signal("#fff1c7"),  // Rays: light color
-    rayFan = signal(0),  // Rays: 0 = parallel sun shafts, 1 = fan opening from a corner
-    rayLength = signal(1),  // Rays: how far beams travel before fading
-    rayDust = signal(0.6),  // Rays: amount of lit dust motes
-    colors,  // Particle effects: custom tint palette
-    particleSize = signal(1),  // Particle effects: size multiplier
-    haze = signal(1),  // Particle effects: background haze multiplier (embers, ash, sand)
-    resolution,
-    ...meshProps
-  } = useProps(applyWeatherPreset(options));
+    effect: effectSignal,
+    speed: speedSignal,
+    windDirection: windDirectionSignal,
+    windStrength: windStrengthSignal,
+    density: densitySignal,
+    maxDrops: maxDropsSignal,
+    topDown: topDownSignal,
+    height: heightSignal,
+    scale: scaleSignal,
+    fogOpacity: fogOpacitySignal,
+    fogSoftness: fogSoftnessSignal,
+    shadowIntensity: shadowIntensitySignal,
+    shadowSoftness: shadowSoftnessSignal,
+    cloudOpacity: cloudOpacitySignal,
+    cloudAltitude: cloudAltitudeSignal,
+    sunIntensity: sunIntensitySignal,
+    sunAngle: sunAngleSignal,
+    raySpread: raySpreadSignal,
+    rayTwinkle: rayTwinkleSignal,
+    rayTwinkleSpeed: rayTwinkleSpeedSignal,
+    rayColor: rayColorSignal,
+    rayFan: rayFanSignal,
+    rayLength: rayLengthSignal,
+    rayDust: rayDustSignal,
+    colors,
+    particleSize,
+    haze,
+  } = props;
 
   // Auto-detect resolution from canvas if not provided
   const defaultResolution = signal([1000, 1000]);
@@ -588,11 +621,7 @@ export const WeatherEffect = (options: any) => {
   const originX = signal(0);
   const originY = signal(0);
   let viewportRef: any;
-  const effectSignal =
-    typeof effectType === "function" ? effectType : signal(effectType);
-  const resolutionSignal = resolution
-    ? (typeof resolution === "function" ? resolution : signal(resolution))
-    : defaultResolution;
+  const resolutionSignal = () => props.resolution() ?? defaultResolution();
 
   // Try to get canvas size from context if available
   mount((element) => {
@@ -633,46 +662,6 @@ export const WeatherEffect = (options: any) => {
     }
   });
 
-  const speedSignal = typeof speed === "function" ? speed : signal(speed);
-  const windDirectionSignal =
-    typeof windDirection === "function" ? windDirection : signal(windDirection);
-  const windStrengthSignal =
-    typeof windStrength === "function" ? windStrength : signal(windStrength);
-  const densitySignal =
-    typeof density === "function" ? density : signal(density);
-  const maxDropsSignal =
-    typeof maxDrops === "function" ? maxDrops : signal(maxDrops);
-  const topDownSignal =
-    typeof topDown === "function" ? topDown : signal(topDown);
-  const heightSignal =
-    typeof height === "function" ? height : signal(height);
-  const scaleSignal =
-    typeof scale === "function" ? scale : signal(scale);
-  const fogOpacitySignal =
-    typeof fogOpacity === "function" ? fogOpacity : signal(fogOpacity);
-  const fogSoftnessSignal =
-    typeof fogSoftness === "function" ? fogSoftness : signal(fogSoftness);
-  const shadowIntensitySignal =
-    typeof shadowIntensity === "function" ? shadowIntensity : signal(shadowIntensity);
-  const shadowSoftnessSignal =
-    typeof shadowSoftness === "function" ? shadowSoftness : signal(shadowSoftness);
-  const cloudOpacitySignal =
-    typeof cloudOpacity === "function" ? cloudOpacity : signal(cloudOpacity);
-  const cloudAltitudeSignal =
-    typeof cloudAltitude === "function" ? cloudAltitude : signal(cloudAltitude);
-  const sunIntensitySignal =
-    typeof sunIntensity === "function" ? sunIntensity : signal(sunIntensity);
-  const sunAngleSignal =
-    typeof sunAngle === "function" ? sunAngle : signal(sunAngle);
-  const raySpreadSignal =
-    typeof raySpread === "function" ? raySpread : signal(raySpread);
-  const rayTwinkleSignal =
-    typeof rayTwinkle === "function" ? rayTwinkle : signal(rayTwinkle);
-  const toSignal = (value: any) => (typeof value === "function" ? value : signal(value));
-  const rayColorSignal = toSignal(rayColor);
-  const rayFanSignal = toSignal(rayFan);
-  const rayLengthSignal = toSignal(rayLength);
-  const rayDustSignal = toSignal(rayDust);
   const colorToVec3 = (value: any) => {
     if (typeof value === "number") return [((value >> 16) & 255) / 255, ((value >> 8) & 255) / 255, (value & 255) / 255];
     const hex = String(value ?? "#fff1c7").trim().replace("#", "");
@@ -680,8 +669,6 @@ export const WeatherEffect = (options: any) => {
     const parsed = parseInt(full, 16);
     return Number.isFinite(parsed) ? colorToVec3(parsed) : [1, 0.945, 0.78];
   };
-  const rayTwinkleSpeedSignal =
-    typeof rayTwinkleSpeed === "function" ? rayTwinkleSpeed : signal(rayTwinkleSpeed);
 
   const normalizeHeightValue = (value: any) =>
     typeof value === "number" && Number.isFinite(value) ? value : 1.0;
@@ -723,8 +710,23 @@ export const WeatherEffect = (options: any) => {
     return [width, height];
   };
 
-  // Keep the weather layer on the visible area when placed inside a Viewport
+  /** What draws an effect: the effects with a shader share one mesh, the others have their own component. */
+  const rendererOf = (effect: string) => (SHADER_EFFECTS.has(effect) ? "shader" : effect);
+  const isKnownEffect = (effect: string) =>
+    effect === "rain" || SHADER_EFFECTS.has(effect) || isWeatherParticleEffect(effect);
+
+  if (!isKnownEffect(effectSignal())) {
+    throw new Error(
+      `Unknown weather effect: ${effectSignal()}. Supported: rain, snow, fog, cloud, rays, ${WEATHER_PARTICLE_EFFECTS.join(", ")}`
+    );
+  }
+  const renderer = signal(rendererOf(effectSignal()));
+
   tick(() => {
+    const effect = effectSignal();
+    if (isKnownEffect(effect) && rendererOf(effect) !== renderer()) renderer.set(rendererOf(effect));
+
+    // Keep the weather layer on the visible area when placed inside a Viewport
     if (viewportRef?.getVisibleBounds) {
       const bounds = viewportRef.getVisibleBounds();
       if (bounds && bounds.width > 0 && bounds.height > 0) {
@@ -744,16 +746,13 @@ export const WeatherEffect = (options: any) => {
     }
   });
 
-  if (isWeatherParticleEffect(effectSignal())) {
-    return h(Container, {
-      ...meshProps,
+  const createParticles = (effect: WeatherParticleEffect) =>
+    h(Container, {
       width: viewWidth,
       height: viewHeight,
-      x: originX,
-      y: originY,
     },
       h(WeatherParticles, {
-        effect: effectSignal(),
+        effect,
         width: viewWidth,
         height: viewHeight,
         cameraX: originX,
@@ -768,15 +767,11 @@ export const WeatherEffect = (options: any) => {
         haze,
       })
     );
-  }
 
-  if (effectSignal() === 'rain') {
-    return h(Container, {
-      ...meshProps,
+  const createRain = () =>
+    h(Container, {
       width: viewWidth,
       height: viewHeight,
-      x: originX,
-      y: originY,
     },
       h(RainLayer, {
         texture: createRainTexture(11),
@@ -847,333 +842,367 @@ export const WeatherEffect = (options: any) => {
         blendMode: "screen",
       })
     );
-  }
 
-  let glProgram;
-  let uniformConfig;
+  const ShaderLayer = (_props: any) => {
+    /** Makes the shader of an effect, with the current props. */
+    const createEffectShader = (effect: string) => {
+      let glProgram;
+      let uniformConfig;
 
-  if (effectSignal() === 'snow') {
-    glProgram = createSnowShader();
-    uniformConfig = {
-      uTime: { value: 0, type: "f32" },
-      uViewSize: { value: normalizeResolutionValue(resolutionSignal()), type: "vec2<f32>" },
-      uSnowSpeed: { value: speedSignal(), type: "f32" },
-      uWindDirection: { value: windDirectionSignal(), type: "f32" },
-      uWindStrength: { value: windStrengthSignal(), type: "f32" },
-      uSnowDensity: { value: densitySignal(), type: "f32" },
-      uMaxFlakes: { value: maxDropsSignal(), type: "f32" },
-      uViewportOrigin: { value: [originX(), originY()], type: "vec2<f32>" },
+      if (effect === 'snow') {
+        glProgram = createSnowShader();
+        uniformConfig = {
+          uTime: { value: 0, type: "f32" },
+          uViewSize: { value: normalizeResolutionValue(resolutionSignal()), type: "vec2<f32>" },
+          uSnowSpeed: { value: speedSignal(), type: "f32" },
+          uWindDirection: { value: windDirectionSignal(), type: "f32" },
+          uWindStrength: { value: windStrengthSignal(), type: "f32" },
+          uSnowDensity: { value: densitySignal(), type: "f32" },
+          uMaxFlakes: { value: maxDropsSignal(), type: "f32" },
+          uViewportOrigin: { value: [originX(), originY()], type: "vec2<f32>" },
+        };
+      } else if (effect === 'fog') {
+        glProgram = createFogShader();
+        uniformConfig = {
+          uTime: { value: 0, type: "f32" },
+          uViewSize: { value: normalizeResolutionValue(resolutionSignal()), type: "vec2<f32>" },
+          uSpeed: { value: speedSignal(), type: "f32" },
+          uScale: { value: scaleSignal(), type: "f32" },
+          uDensity: { value: densitySignal(), type: "f32" },
+          uHeight: { value: normalizeHeightValue(heightSignal()), type: "f32" },
+          uFogOpacity: { value: normalizeFogOpacityValue(fogOpacitySignal()), type: "f32" },
+          uFogSoftness: { value: normalizeFogSoftnessValue(fogSoftnessSignal()), type: "f32" },
+          uViewportOrigin: { value: [originX(), originY()], type: "vec2<f32>" },
+        };
+      } else if (effect === 'cloud') {
+        const initialSunAngle = normalizeSunAngleValue(sunAngleSignal());
+        glProgram = createCloudShader();
+        uniformConfig = {
+          uTime: { value: 0, type: "f32" },
+          uViewSize: { value: normalizeResolutionValue(resolutionSignal()), type: "vec2<f32>" },
+          uSpeed: { value: speedSignal(), type: "f32" },
+          uScale: { value: scaleSignal(), type: "f32" },
+          uDensity: { value: densitySignal(), type: "f32" },
+          uHeight: { value: normalizeHeightValue(heightSignal()), type: "f32" },
+          uViewportOrigin: { value: [originX(), originY()], type: "vec2<f32>" },
+          uShadowIntensity: { value: normalizeShadowIntensityValue(shadowIntensitySignal()), type: "f32" },
+          uShadowSoftness: { value: normalizeShadowSoftnessValue(shadowSoftnessSignal()), type: "f32" },
+          uCloudOpacity: { value: normalizeCloudOpacityValue(cloudOpacitySignal()), type: "f32" },
+          uCloudAltitude: { value: normalizeCloudAltitudeValue(cloudAltitudeSignal()), type: "f32" },
+          uSunIntensity: { value: normalizeSunIntensityValue(sunIntensitySignal()), type: "f32" },
+          uSunDirection: { value: sunDirectionFromAngle(initialSunAngle), type: "vec2<f32>" },
+          uRaySpread: { value: normalizeRaySpreadValue(raySpreadSignal()), type: "f32" },
+          uRayTwinkle: { value: normalizeRayTwinkleValue(rayTwinkleSignal()), type: "f32" },
+          uRayTwinkleSpeed: { value: normalizeRayTwinkleSpeedValue(rayTwinkleSpeedSignal()), type: "f32" },
+        };
+      } else if (effect === 'rays') {
+        glProgram = createRaysShader();
+        uniformConfig = {
+          uTime: { value: 0, type: "f32" },
+          uViewSize: { value: normalizeResolutionValue(resolutionSignal()), type: "vec2<f32>" },
+          uSpeed: { value: speedSignal(), type: "f32" },
+          uSunIntensity: { value: normalizeSunIntensityValue(sunIntensitySignal()), type: "f32" },
+          uSunDirection: { value: sunDirectionFromAngle(normalizeSunAngleValue(sunAngleSignal())), type: "vec2<f32>" },
+          uRaySpread: { value: normalizeRaySpreadValue(raySpreadSignal()), type: "f32" },
+          uRayTwinkle: { value: normalizeRayTwinkleValue(rayTwinkleSignal()), type: "f32" },
+          uRayTwinkleSpeed: { value: normalizeRayTwinkleSpeedValue(rayTwinkleSpeedSignal()), type: "f32" },
+          uRayFan: { value: Number(rayFanSignal()) || 0, type: "f32" },
+          uRayLength: { value: Number(rayLengthSignal()) || 1, type: "f32" },
+          uRayDust: { value: Number(rayDustSignal()) || 0, type: "f32" },
+          uRayColor: { value: colorToVec3(rayColorSignal()), type: "vec3<f32>" },
+        };
+      } else {
+        throw new Error(
+          `Unknown weather effect: ${effect}. Supported: rain, snow, fog, cloud, rays, ${WEATHER_PARTICLE_EFFECTS.join(", ")}`
+        );
+      }
+
+      // `uViewSize`, not `uResolution`: PixiJS has a global uniform of that name (the screen size) that replaces it
+      const uniformGroup = new UniformGroup(uniformConfig as any);
+
+      return {
+        uniformGroup,
+        shader: new Shader({
+          glProgram,
+          resources: { uniforms: uniformGroup },
+        }),
+      };
     };
-  } else if (effectSignal() === 'fog') {
-    glProgram = createFogShader();
-    uniformConfig = {
-      uTime: { value: 0, type: "f32" },
-      uViewSize: { value: normalizeResolutionValue(resolutionSignal()), type: "vec2<f32>" },
-      uSpeed: { value: speedSignal(), type: "f32" },
-      uScale: { value: scaleSignal(), type: "f32" },
-      uDensity: { value: densitySignal(), type: "f32" },
-      uHeight: { value: normalizeHeightValue(heightSignal()), type: "f32" },
-      uFogOpacity: { value: normalizeFogOpacityValue(fogOpacitySignal()), type: "f32" },
-      uFogSoftness: { value: normalizeFogSoftnessValue(fogSoftnessSignal()), type: "f32" },
-      uViewportOrigin: { value: [originX(), originY()], type: "vec2<f32>" },
-    };
-  } else if (effectSignal() === 'cloud') {
-    const initialSunAngle = normalizeSunAngleValue(sunAngleSignal());
-    glProgram = createCloudShader();
-    uniformConfig = {
-      uTime: { value: 0, type: "f32" },
-      uViewSize: { value: normalizeResolutionValue(resolutionSignal()), type: "vec2<f32>" },
-      uSpeed: { value: speedSignal(), type: "f32" },
-      uScale: { value: scaleSignal(), type: "f32" },
-      uDensity: { value: densitySignal(), type: "f32" },
-      uHeight: { value: normalizeHeightValue(heightSignal()), type: "f32" },
-      uViewportOrigin: { value: [originX(), originY()], type: "vec2<f32>" },
-      uShadowIntensity: { value: normalizeShadowIntensityValue(shadowIntensitySignal()), type: "f32" },
-      uShadowSoftness: { value: normalizeShadowSoftnessValue(shadowSoftnessSignal()), type: "f32" },
-      uCloudOpacity: { value: normalizeCloudOpacityValue(cloudOpacitySignal()), type: "f32" },
-      uCloudAltitude: { value: normalizeCloudAltitudeValue(cloudAltitudeSignal()), type: "f32" },
-      uSunIntensity: { value: normalizeSunIntensityValue(sunIntensitySignal()), type: "f32" },
-      uSunDirection: { value: sunDirectionFromAngle(initialSunAngle), type: "vec2<f32>" },
-      uRaySpread: { value: normalizeRaySpreadValue(raySpreadSignal()), type: "f32" },
-      uRayTwinkle: { value: normalizeRayTwinkleValue(rayTwinkleSignal()), type: "f32" },
-      uRayTwinkleSpeed: { value: normalizeRayTwinkleSpeedValue(rayTwinkleSpeedSignal()), type: "f32" },
-    };
-  } else if (effectSignal() === 'rays') {
-    glProgram = createRaysShader();
-    uniformConfig = {
-      uTime: { value: 0, type: "f32" },
-      uViewSize: { value: normalizeResolutionValue(resolutionSignal()), type: "vec2<f32>" },
-      uSpeed: { value: speedSignal(), type: "f32" },
-      uSunIntensity: { value: normalizeSunIntensityValue(sunIntensitySignal()), type: "f32" },
-      uSunDirection: { value: sunDirectionFromAngle(normalizeSunAngleValue(sunAngleSignal())), type: "vec2<f32>" },
-      uRaySpread: { value: normalizeRaySpreadValue(raySpreadSignal()), type: "f32" },
-      uRayTwinkle: { value: normalizeRayTwinkleValue(rayTwinkleSignal()), type: "f32" },
-      uRayTwinkleSpeed: { value: normalizeRayTwinkleSpeedValue(rayTwinkleSpeedSignal()), type: "f32" },
-      uRayFan: { value: Number(rayFanSignal()) || 0, type: "f32" },
-      uRayLength: { value: Number(rayLengthSignal()) || 1, type: "f32" },
-      uRayDust: { value: Number(rayDustSignal()) || 0, type: "f32" },
-      uRayColor: { value: colorToVec3(rayColorSignal()), type: "vec3<f32>" },
-    };
-  } else {
-    throw new Error(
-      `Unknown weather effect: ${effectSignal()}. Supported: rain, snow, fog, cloud, rays, ${WEATHER_PARTICLE_EFFECTS.join(", ")}`
-    );
-  }
 
-  // `uViewSize`, not `uResolution`: PixiJS has a global uniform of that name (the screen size) that replaces it
-  const uniformGroup = new UniformGroup(uniformConfig as any);
+    let shaderEffect: string = effectSignal();
+    let { uniformGroup, shader } = createEffectShader(shaderEffect);
+    const shaderVersion = signal(0);
 
-  const shader = new Shader({
-    glProgram,
-    resources: { uniforms: uniformGroup },
-  });
+    const geometry = new Geometry({
+      attributes: {
+        aPosition: [0, 0, 1, 0, 1, 1, 0, 1],
+        aUV: [0, 0, 1, 0, 1, 1, 0, 1],
+      },
+      indexBuffer: [0, 1, 2, 0, 2, 3],
+    });
 
-  const geometry = new Geometry({
-    attributes: {
-      aPosition: [0, 0, 1, 0, 1, 1, 0, 1],
-      aUV: [0, 0, 1, 0, 1, 1, 0, 1],
-    },
-    indexBuffer: [0, 1, 2, 0, 2, 3],
-  });
+    // Initialize time with a random offset to prevent initial clustering
+    let timeAccumulator = Math.random() * 10.0;
 
-  // Initialize time with a random offset to prevent initial clustering
-  let timeAccumulator = Math.random() * 10.0;
-  
-  // Cache previous values to avoid unnecessary uniform updates
-  let prevResolution = [...normalizeResolutionValue(resolutionSignal())];
-  let prevWindDirection = windDirectionSignal();
-  let prevWindStrength = windStrengthSignal();
-  let prevSpeed = speedSignal();
-  let prevDensity = densitySignal();
-  let prevMaxDrops = maxDropsSignal();
-  let prevTopDown = normalizeTopDownValue(topDownSignal());
-  let prevHeight = heightSignal();
-  let prevScale = scaleSignal();
-  let prevFogOpacity = normalizeFogOpacityValue(fogOpacitySignal());
-  let prevFogSoftness = normalizeFogSoftnessValue(fogSoftnessSignal());
-  let prevSunIntensity = normalizeSunIntensityValue(sunIntensitySignal());
-  let prevShadowIntensity = normalizeShadowIntensityValue(shadowIntensitySignal());
-  let prevShadowSoftness = normalizeShadowSoftnessValue(shadowSoftnessSignal());
-  let prevCloudOpacity = normalizeCloudOpacityValue(cloudOpacitySignal());
-  let prevCloudAltitude = normalizeCloudAltitudeValue(cloudAltitudeSignal());
-  let prevSunAngle = normalizeSunAngleValue(sunAngleSignal());
-  let prevRaySpread = normalizeRaySpreadValue(raySpreadSignal());
-  let prevRayTwinkle = normalizeRayTwinkleValue(rayTwinkleSignal());
-  let prevRayTwinkleSpeed = normalizeRayTwinkleSpeedValue(rayTwinkleSpeedSignal());
-  let prevRayColor = rayColorSignal();
-  let prevOriginX = originX();
-  let prevOriginY = originY();
+    // Cache previous values to avoid unnecessary uniform updates
+    let prevResolution = [...normalizeResolutionValue(resolutionSignal())];
+    let prevWindDirection = windDirectionSignal();
+    let prevWindStrength = windStrengthSignal();
+    let prevSpeed = speedSignal();
+    let prevDensity = densitySignal();
+    let prevMaxDrops = maxDropsSignal();
+    let prevTopDown = normalizeTopDownValue(topDownSignal());
+    let prevHeight = heightSignal();
+    let prevScale = scaleSignal();
+    let prevFogOpacity = normalizeFogOpacityValue(fogOpacitySignal());
+    let prevFogSoftness = normalizeFogSoftnessValue(fogSoftnessSignal());
+    let prevSunIntensity = normalizeSunIntensityValue(sunIntensitySignal());
+    let prevShadowIntensity = normalizeShadowIntensityValue(shadowIntensitySignal());
+    let prevShadowSoftness = normalizeShadowSoftnessValue(shadowSoftnessSignal());
+    let prevCloudOpacity = normalizeCloudOpacityValue(cloudOpacitySignal());
+    let prevCloudAltitude = normalizeCloudAltitudeValue(cloudAltitudeSignal());
+    let prevSunAngle = normalizeSunAngleValue(sunAngleSignal());
+    let prevRaySpread = normalizeRaySpreadValue(raySpreadSignal());
+    let prevRayTwinkle = normalizeRayTwinkleValue(rayTwinkleSignal());
+    let prevRayTwinkleSpeed = normalizeRayTwinkleSpeedValue(rayTwinkleSpeedSignal());
+    let prevRayColor = rayColorSignal();
+    let prevOriginX = originX();
+    let prevOriginY = originY();
 
-  tick(({ deltaTime }) => {
-    // Always update time (required for animation)
-    timeAccumulator += deltaTime / 600;
-    uniformGroup.uniforms.uTime = timeAccumulator;
-
-    // Only update resolution if it changed
-    const currentResolution = normalizeResolutionValue(resolutionSignal());
-    if (currentResolution[0] !== prevResolution[0] || currentResolution[1] !== prevResolution[1]) {
-      uniformGroup.uniforms.uViewSize = currentResolution;
-      prevResolution = [...currentResolution];
-    }
-
-    if (effectSignal() === 'fog' || effectSignal() === 'cloud' || effectSignal() === 'snow') {
-      const currentOriginX = originX();
-      const currentOriginY = originY();
-      if (currentOriginX !== prevOriginX || currentOriginY !== prevOriginY) {
-        uniformGroup.uniforms.uViewportOrigin = [currentOriginX, currentOriginY];
-        prevOriginX = currentOriginX;
-        prevOriginY = currentOriginY;
-      }
-    }
-
-    // Only update wind if it changed
-    const currentWindDirection = windDirectionSignal();
-    if (currentWindDirection !== prevWindDirection) {
-      uniformGroup.uniforms.uWindDirection = currentWindDirection;
-      prevWindDirection = currentWindDirection;
-    }
-
-    // Update wind strength only for rain and snow (fog doesn't use it)
-    if (effectSignal() === 'rain' || effectSignal() === 'snow') {
-      const currentWindStrength = windStrengthSignal();
-      if (currentWindStrength !== prevWindStrength) {
-        uniformGroup.uniforms.uWindStrength = currentWindStrength;
-        prevWindStrength = currentWindStrength;
-      }
-    }
-
-    if (effectSignal() === 'rain') {
-      // Only update rain-specific uniforms if they changed
-      const currentSpeed = speedSignal();
-      if (currentSpeed !== prevSpeed) {
-        uniformGroup.uniforms.uRainSpeed = currentSpeed;
-        prevSpeed = currentSpeed;
+    tick(({ deltaTime }) => {
+      // The effects drawn by a shader replace each other on the same mesh
+      const currentEffect = effectSignal();
+      if (currentEffect !== shaderEffect && SHADER_EFFECTS.has(currentEffect)) {
+        shaderEffect = currentEffect;
+        ({ uniformGroup, shader } = createEffectShader(currentEffect));
+        shaderVersion.update((version) => version + 1);
       }
 
-      const currentDensity = densitySignal();
-      if (currentDensity !== prevDensity) {
-        uniformGroup.uniforms.uRainDensity = currentDensity;
-        prevDensity = currentDensity;
+      // Always update time (required for animation)
+      timeAccumulator += deltaTime / 600;
+      uniformGroup.uniforms.uTime = timeAccumulator;
+
+      // Only update resolution if it changed
+      const currentResolution = normalizeResolutionValue(resolutionSignal());
+      if (currentResolution[0] !== prevResolution[0] || currentResolution[1] !== prevResolution[1]) {
+        uniformGroup.uniforms.uViewSize = currentResolution;
+        prevResolution = [...currentResolution];
       }
 
-      const currentMaxDrops = maxDropsSignal();
-      if (currentMaxDrops !== prevMaxDrops) {
-        uniformGroup.uniforms.uMaxDrops = currentMaxDrops;
-        prevMaxDrops = currentMaxDrops;
-      }
-
-      const currentTopDown = normalizeTopDownValue(topDownSignal());
-      if (currentTopDown !== prevTopDown) {
-        uniformGroup.uniforms.uRainTopDown = currentTopDown;
-        prevTopDown = currentTopDown;
-      }
-    } else if (effectSignal() === 'snow') {
-      // Only update snow-specific uniforms if they changed
-      const currentSpeed = speedSignal();
-      if (currentSpeed !== prevSpeed) {
-        uniformGroup.uniforms.uSnowSpeed = currentSpeed;
-        prevSpeed = currentSpeed;
-      }
-
-      const currentDensity = densitySignal();
-      if (currentDensity !== prevDensity) {
-        uniformGroup.uniforms.uSnowDensity = currentDensity;
-        prevDensity = currentDensity;
-      }
-
-      const currentMaxDrops = maxDropsSignal();
-      if (currentMaxDrops !== prevMaxDrops) {
-        uniformGroup.uniforms.uMaxFlakes = currentMaxDrops;
-        prevMaxDrops = currentMaxDrops;
-      }
-    } else if (effectSignal() === 'rays') {
-      const uniforms = uniformGroup.uniforms;
-      uniforms.uSpeed = speedSignal();
-      uniforms.uSunIntensity = normalizeSunIntensityValue(sunIntensitySignal());
-      const currentSunAngle = normalizeSunAngleValue(sunAngleSignal());
-      if (currentSunAngle !== prevSunAngle) {
-        uniforms.uSunDirection = sunDirectionFromAngle(currentSunAngle);
-        prevSunAngle = currentSunAngle;
-      }
-      uniforms.uRaySpread = normalizeRaySpreadValue(raySpreadSignal());
-      uniforms.uRayTwinkle = normalizeRayTwinkleValue(rayTwinkleSignal());
-      uniforms.uRayTwinkleSpeed = normalizeRayTwinkleSpeedValue(rayTwinkleSpeedSignal());
-      uniforms.uRayFan = Number(rayFanSignal()) || 0;
-      uniforms.uRayLength = Number(rayLengthSignal()) || 1;
-      uniforms.uRayDust = Number(rayDustSignal()) || 0;
-      const currentRayColor = rayColorSignal();
-      if (currentRayColor !== prevRayColor) {
-        uniforms.uRayColor = colorToVec3(currentRayColor);
-        prevRayColor = currentRayColor;
-      }
-    } else if (effectSignal() === 'fog' || effectSignal() === 'cloud') {
-      // Only update fog-specific uniforms if they changed
-      const currentSpeed = speedSignal();
-      if (currentSpeed !== prevSpeed) {
-        uniformGroup.uniforms.uSpeed = currentSpeed;
-        prevSpeed = currentSpeed;
-      }
-
-      const currentScale = scaleSignal();
-      if (currentScale !== prevScale) {
-        uniformGroup.uniforms.uScale = currentScale;
-        prevScale = currentScale;
-      }
-
-      const currentDensity = densitySignal();
-      if (currentDensity !== prevDensity) {
-        uniformGroup.uniforms.uDensity = currentDensity;
-        prevDensity = currentDensity;
-      }
-
-      const currentHeight = normalizeHeightValue(heightSignal());
-      if (currentHeight !== prevHeight) {
-        uniformGroup.uniforms.uHeight = currentHeight;
-        prevHeight = currentHeight;
-      }
-
-      if (effectSignal() === 'fog') {
-        const currentFogOpacity = normalizeFogOpacityValue(fogOpacitySignal());
-        if (currentFogOpacity !== prevFogOpacity) {
-          uniformGroup.uniforms.uFogOpacity = currentFogOpacity;
-          prevFogOpacity = currentFogOpacity;
-        }
-
-        const currentFogSoftness = normalizeFogSoftnessValue(fogSoftnessSignal());
-        if (currentFogSoftness !== prevFogSoftness) {
-          uniformGroup.uniforms.uFogSoftness = currentFogSoftness;
-          prevFogSoftness = currentFogSoftness;
+      if (shaderEffect === 'fog' || shaderEffect === 'cloud' || shaderEffect === 'snow') {
+        const currentOriginX = originX();
+        const currentOriginY = originY();
+        if (currentOriginX !== prevOriginX || currentOriginY !== prevOriginY) {
+          uniformGroup.uniforms.uViewportOrigin = [currentOriginX, currentOriginY];
+          prevOriginX = currentOriginX;
+          prevOriginY = currentOriginY;
         }
       }
 
-      if (effectSignal() === 'cloud') {
-        const currentShadowIntensity = normalizeShadowIntensityValue(shadowIntensitySignal());
-        if (currentShadowIntensity !== prevShadowIntensity) {
-          uniformGroup.uniforms.uShadowIntensity = currentShadowIntensity;
-          prevShadowIntensity = currentShadowIntensity;
+      // Only update wind if it changed
+      const currentWindDirection = windDirectionSignal();
+      if (currentWindDirection !== prevWindDirection) {
+        uniformGroup.uniforms.uWindDirection = currentWindDirection;
+        prevWindDirection = currentWindDirection;
+      }
+
+      // Update wind strength only for rain and snow (fog doesn't use it)
+      if (shaderEffect === 'rain' || shaderEffect === 'snow') {
+        const currentWindStrength = windStrengthSignal();
+        if (currentWindStrength !== prevWindStrength) {
+          uniformGroup.uniforms.uWindStrength = currentWindStrength;
+          prevWindStrength = currentWindStrength;
+        }
+      }
+
+      if (shaderEffect === 'rain') {
+        // Only update rain-specific uniforms if they changed
+        const currentSpeed = speedSignal();
+        if (currentSpeed !== prevSpeed) {
+          uniformGroup.uniforms.uRainSpeed = currentSpeed;
+          prevSpeed = currentSpeed;
         }
 
-        const currentShadowSoftness = normalizeShadowSoftnessValue(shadowSoftnessSignal());
-        if (currentShadowSoftness !== prevShadowSoftness) {
-          uniformGroup.uniforms.uShadowSoftness = currentShadowSoftness;
-          prevShadowSoftness = currentShadowSoftness;
+        const currentDensity = densitySignal();
+        if (currentDensity !== prevDensity) {
+          uniformGroup.uniforms.uRainDensity = currentDensity;
+          prevDensity = currentDensity;
         }
 
-        const currentCloudOpacity = normalizeCloudOpacityValue(cloudOpacitySignal());
-        if (currentCloudOpacity !== prevCloudOpacity) {
-          uniformGroup.uniforms.uCloudOpacity = currentCloudOpacity;
-          prevCloudOpacity = currentCloudOpacity;
+        const currentMaxDrops = maxDropsSignal();
+        if (currentMaxDrops !== prevMaxDrops) {
+          uniformGroup.uniforms.uMaxDrops = currentMaxDrops;
+          prevMaxDrops = currentMaxDrops;
         }
 
-        const currentCloudAltitude = normalizeCloudAltitudeValue(cloudAltitudeSignal());
-        if (currentCloudAltitude !== prevCloudAltitude) {
-          uniformGroup.uniforms.uCloudAltitude = currentCloudAltitude;
-          prevCloudAltitude = currentCloudAltitude;
+        const currentTopDown = normalizeTopDownValue(topDownSignal());
+        if (currentTopDown !== prevTopDown) {
+          uniformGroup.uniforms.uRainTopDown = currentTopDown;
+          prevTopDown = currentTopDown;
+        }
+      } else if (shaderEffect === 'snow') {
+        // Only update snow-specific uniforms if they changed
+        const currentSpeed = speedSignal();
+        if (currentSpeed !== prevSpeed) {
+          uniformGroup.uniforms.uSnowSpeed = currentSpeed;
+          prevSpeed = currentSpeed;
         }
 
-        const currentSunIntensity = normalizeSunIntensityValue(sunIntensitySignal());
-        if (currentSunIntensity !== prevSunIntensity) {
-          uniformGroup.uniforms.uSunIntensity = currentSunIntensity;
-          prevSunIntensity = currentSunIntensity;
+        const currentDensity = densitySignal();
+        if (currentDensity !== prevDensity) {
+          uniformGroup.uniforms.uSnowDensity = currentDensity;
+          prevDensity = currentDensity;
         }
 
+        const currentMaxDrops = maxDropsSignal();
+        if (currentMaxDrops !== prevMaxDrops) {
+          uniformGroup.uniforms.uMaxFlakes = currentMaxDrops;
+          prevMaxDrops = currentMaxDrops;
+        }
+      } else if (shaderEffect === 'rays') {
+        const uniforms = uniformGroup.uniforms;
+        uniforms.uSpeed = speedSignal();
+        uniforms.uSunIntensity = normalizeSunIntensityValue(sunIntensitySignal());
         const currentSunAngle = normalizeSunAngleValue(sunAngleSignal());
         if (currentSunAngle !== prevSunAngle) {
-          uniformGroup.uniforms.uSunDirection = sunDirectionFromAngle(currentSunAngle);
+          uniforms.uSunDirection = sunDirectionFromAngle(currentSunAngle);
           prevSunAngle = currentSunAngle;
         }
-
-        const currentRaySpread = normalizeRaySpreadValue(raySpreadSignal());
-        if (currentRaySpread !== prevRaySpread) {
-          uniformGroup.uniforms.uRaySpread = currentRaySpread;
-          prevRaySpread = currentRaySpread;
+        uniforms.uRaySpread = normalizeRaySpreadValue(raySpreadSignal());
+        uniforms.uRayTwinkle = normalizeRayTwinkleValue(rayTwinkleSignal());
+        uniforms.uRayTwinkleSpeed = normalizeRayTwinkleSpeedValue(rayTwinkleSpeedSignal());
+        uniforms.uRayFan = Number(rayFanSignal()) || 0;
+        uniforms.uRayLength = Number(rayLengthSignal()) || 1;
+        uniforms.uRayDust = Number(rayDustSignal()) || 0;
+        const currentRayColor = rayColorSignal();
+        if (currentRayColor !== prevRayColor) {
+          uniforms.uRayColor = colorToVec3(currentRayColor);
+          prevRayColor = currentRayColor;
+        }
+      } else if (shaderEffect === 'fog' || shaderEffect === 'cloud') {
+        // Only update fog-specific uniforms if they changed
+        const currentSpeed = speedSignal();
+        if (currentSpeed !== prevSpeed) {
+          uniformGroup.uniforms.uSpeed = currentSpeed;
+          prevSpeed = currentSpeed;
         }
 
-        const currentRayTwinkle = normalizeRayTwinkleValue(rayTwinkleSignal());
-        if (currentRayTwinkle !== prevRayTwinkle) {
-          uniformGroup.uniforms.uRayTwinkle = currentRayTwinkle;
-          prevRayTwinkle = currentRayTwinkle;
+        const currentScale = scaleSignal();
+        if (currentScale !== prevScale) {
+          uniformGroup.uniforms.uScale = currentScale;
+          prevScale = currentScale;
         }
 
-        const currentRayTwinkleSpeed = normalizeRayTwinkleSpeedValue(rayTwinkleSpeedSignal());
-        if (currentRayTwinkleSpeed !== prevRayTwinkleSpeed) {
-          uniformGroup.uniforms.uRayTwinkleSpeed = currentRayTwinkleSpeed;
-          prevRayTwinkleSpeed = currentRayTwinkleSpeed;
+        const currentDensity = densitySignal();
+        if (currentDensity !== prevDensity) {
+          uniformGroup.uniforms.uDensity = currentDensity;
+          prevDensity = currentDensity;
+        }
+
+        const currentHeight = normalizeHeightValue(heightSignal());
+        if (currentHeight !== prevHeight) {
+          uniformGroup.uniforms.uHeight = currentHeight;
+          prevHeight = currentHeight;
+        }
+
+        if (shaderEffect === 'fog') {
+          const currentFogOpacity = normalizeFogOpacityValue(fogOpacitySignal());
+          if (currentFogOpacity !== prevFogOpacity) {
+            uniformGroup.uniforms.uFogOpacity = currentFogOpacity;
+            prevFogOpacity = currentFogOpacity;
+          }
+
+          const currentFogSoftness = normalizeFogSoftnessValue(fogSoftnessSignal());
+          if (currentFogSoftness !== prevFogSoftness) {
+            uniformGroup.uniforms.uFogSoftness = currentFogSoftness;
+            prevFogSoftness = currentFogSoftness;
+          }
+        }
+
+        if (shaderEffect === 'cloud') {
+          const currentShadowIntensity = normalizeShadowIntensityValue(shadowIntensitySignal());
+          if (currentShadowIntensity !== prevShadowIntensity) {
+            uniformGroup.uniforms.uShadowIntensity = currentShadowIntensity;
+            prevShadowIntensity = currentShadowIntensity;
+          }
+
+          const currentShadowSoftness = normalizeShadowSoftnessValue(shadowSoftnessSignal());
+          if (currentShadowSoftness !== prevShadowSoftness) {
+            uniformGroup.uniforms.uShadowSoftness = currentShadowSoftness;
+            prevShadowSoftness = currentShadowSoftness;
+          }
+
+          const currentCloudOpacity = normalizeCloudOpacityValue(cloudOpacitySignal());
+          if (currentCloudOpacity !== prevCloudOpacity) {
+            uniformGroup.uniforms.uCloudOpacity = currentCloudOpacity;
+            prevCloudOpacity = currentCloudOpacity;
+          }
+
+          const currentCloudAltitude = normalizeCloudAltitudeValue(cloudAltitudeSignal());
+          if (currentCloudAltitude !== prevCloudAltitude) {
+            uniformGroup.uniforms.uCloudAltitude = currentCloudAltitude;
+            prevCloudAltitude = currentCloudAltitude;
+          }
+
+          const currentSunIntensity = normalizeSunIntensityValue(sunIntensitySignal());
+          if (currentSunIntensity !== prevSunIntensity) {
+            uniformGroup.uniforms.uSunIntensity = currentSunIntensity;
+            prevSunIntensity = currentSunIntensity;
+          }
+
+          const currentSunAngle = normalizeSunAngleValue(sunAngleSignal());
+          if (currentSunAngle !== prevSunAngle) {
+            uniformGroup.uniforms.uSunDirection = sunDirectionFromAngle(currentSunAngle);
+            prevSunAngle = currentSunAngle;
+          }
+
+          const currentRaySpread = normalizeRaySpreadValue(raySpreadSignal());
+          if (currentRaySpread !== prevRaySpread) {
+            uniformGroup.uniforms.uRaySpread = currentRaySpread;
+            prevRaySpread = currentRaySpread;
+          }
+
+          const currentRayTwinkle = normalizeRayTwinkleValue(rayTwinkleSignal());
+          if (currentRayTwinkle !== prevRayTwinkle) {
+            uniformGroup.uniforms.uRayTwinkle = currentRayTwinkle;
+            prevRayTwinkle = currentRayTwinkle;
+          }
+
+          const currentRayTwinkleSpeed = normalizeRayTwinkleSpeedValue(rayTwinkleSpeedSignal());
+          if (currentRayTwinkleSpeed !== prevRayTwinkleSpeed) {
+            uniformGroup.uniforms.uRayTwinkleSpeed = currentRayTwinkleSpeed;
+            prevRayTwinkleSpeed = currentRayTwinkleSpeed;
+          }
         }
       }
-    }
-  });
+    });
 
-  return h(Mesh, {
-    ...(effectSignal() === 'rays' ? { blendMode: "add" } : {}),
-    ...meshProps,
-    geometry,
-    shader,
-    width: viewWidth,
-    height: viewHeight,
+    return h(Mesh, {
+      blendMode: computed(() => {
+        shaderVersion();
+        return shaderEffect === 'rays' && !("blendMode" in meshProps) ? "add" : "inherit";
+      }),
+      geometry,
+      shader: computed(() => {
+        shaderVersion();
+        return shader;
+      }),
+      width: viewWidth,
+      height: viewHeight,
+    });
+  };
+
+  const createRenderer = (name: string): any => {
+    if (name === "shader") return h(ShaderLayer, {});
+    return name === "rain" ? createRain() : createParticles(name as WeatherParticleEffect);
+  };
+
+  const { width: _width, ...layerProps } = meshProps;
+  return h(Container, {
+    ...layerProps,
     x: originX,
     y: originY,
-  });
+  }, loop(computed(() => [renderer()]), createRenderer) as any);
 };
 
 export const Weather = WeatherEffect;

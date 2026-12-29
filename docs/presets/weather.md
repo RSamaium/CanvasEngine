@@ -18,7 +18,7 @@ Rain props are read reactively, including `speed`, `windDirection`, `windStrengt
 
 Fog mode is designed for top-down RPG scenes. It combines world-space banks, thin drifting tendrils, and animated clearings instead of applying a uniform screen veil.
 
-It supports static values and reactive signals, can be used inside or outside `Viewport`, and forwards display props like `zIndex` to the underlying `Mesh`.
+It supports static values and reactive signals, can be used inside or outside `Viewport`, and forwards display props like `zIndex` to the container of the effect.
 
 ## What Is Included
 
@@ -59,7 +59,9 @@ The simplest way is the `preset` prop. Explicit props override the preset values
 </Canvas>
 ```
 
-`preset` is read when the component is created. To switch between presets of different effects, wrap `Weather` in an `@if` block.
+`preset` is read when the component is created. To switch between presets, wrap `Weather` in an `@if` block, or give the item of a tracked `@for` again with another `preset`.
+
+`effect` is reactive: give it a signal to go from one effect to another, such as from `snow` to `rain`, while the component stays mounted.
 
 You can also spread the values yourself:
 
