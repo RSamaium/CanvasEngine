@@ -22,7 +22,8 @@ const ALL = {
  * Makes all the components of CanvasEngine available to `createComponent`, which takes a name.
  *
  * A component registers itself when it is imported, so a template never needs this function. It puts all the components
- * in the game, with their libraries: call it only when the names are not known before, as in an editor.
+ * in the game, with their libraries. The Vite plugin calls it for a file which creates a component from its name: you only
+ * need it without the plugin.
  *
  * @returns The names of the components.
  *

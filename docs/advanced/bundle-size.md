@@ -42,17 +42,29 @@ Until pretext is there, PixiJS measures the text. The height may change by a few
 
 ## Components by name
 
-A component registers itself when it is imported. The compiler imports the components of a template, so this only matters when you create
-components from a name which is not known before, as in an editor:
+A component can also be created from its name:
 
 ```ts
-import { createComponent, registerAllComponents } from 'canvasengine'
+import { createComponent } from 'canvasengine'
 
-registerAllComponents() // puts all the components in the game
-const element = createComponent(name, props)
+const element = createComponent('Viewport', props)
 ```
 
-Without it, `createComponent('Viewport')` throws an error when the game never imports `Viewport`.
+A bundler does not see that this code needs `Viewport`. With the CanvasEngine plugin for Vite there is nothing to do: the plugin finds
+these calls. When a file names a component it does not register itself, or uses a name which is only known in the game, all the components
+of CanvasEngine stay in the game (up to about 60 kB more). Import the component when you can: `import { Viewport } from 'canvasengine'`.
+
+`import '@canvasengine/presets'` alone, without any name, keeps the components the presets use internally, such as `RainTextureLayer`.
+
+Without the plugin, register the components yourself. Otherwise `createComponent` throws an error for a component which is never imported:
+
+```ts
+import { registerAllComponents } from 'canvasengine'
+import { registerAllPresets } from '@canvasengine/presets'
+
+registerAllComponents()
+registerAllPresets() // only for the internal components of the presets
+```
 
 ## Without a bundler
 

@@ -1,0 +1,14 @@
+<Canvas backgroundColor="#16202e">
+  <Container>
+    <Rect width={60} height={60} color="#ff8800" x={20} y={20} />
+  </Container>
+</Canvas>
+
+<script>
+  // Only named, never imported: the compiler keeps them
+  import '@canvasengine/presets'
+  import { createComponent } from 'canvasengine'
+
+  const names = ['Viewport', 'NineSliceSprite', 'RainTextureLayer', 'CompositeTileLayer']
+  names.forEach((name) => createComponent(name))
+</script>
