@@ -131,8 +131,9 @@ function parse(code: string) {
 export function keepComponentsByName(code: string): string {
   const { core, presets } = componentsByName(code);
   let kept = code;
-  if (core) kept += `\nimport { registerAllComponents as __ceRegisterAll } from "canvasengine";\n__ceRegisterAll();\n`;
+  // A library built with this plugin already has these lines, and the game which uses it goes through the plugin again
+  if (core && !code.includes("__ceRegisterAll")) kept += `\nimport { registerAllComponents as __ceRegisterAll } from "canvasengine";\n__ceRegisterAll();\n`;
   // The presets can be older than this plugin, and not have the function
-  if (presets) kept += `\nimport * as __cePresets from "@canvasengine/presets";\n__cePresets.registerAllPresets?.();\n`;
+  if (presets && !code.includes("__cePresets")) kept += `\nimport * as __cePresets from "@canvasengine/presets";\n__cePresets.registerAllPresets?.();\n`;
   return kept;
 }

@@ -33,4 +33,18 @@ describe("build of a library", () => {
       expect([...entry.exports].sort()).toEqual(["Panel", "version"]);
     }
   });
+
+  test("a game uses a library which creates components by their name", async () => {
+    const external = ["canvasengine", "@canvasengine/presets"];
+    fs.writeFileSync(path.join(root, "names.js"), `import { createComponent } from "canvasengine";
+export const make = () => [createComponent("Gif"), createComponent("RainTextureLayer")];`);
+    const library = [await run({ lib: { entry: path.join(root, "names.js"), formats: ["es"], fileName: "names" }, rollupOptions: { external } })].flat()[0];
+    fs.writeFileSync(path.join(root, "built.js"), library.output[0].code);
+    fs.writeFileSync(path.join(root, "game.js"), `import { make } from "./built.js"; make();`);
+
+    const game = await run({ rollupOptions: { input: path.join(root, "game.js"), external } });
+    const code = game.output[0].code;
+    expect(code.match(/registerAllComponents\w*\(\)|__ceRegisterAll\(\)/g)).not.toBeNull();
+    expect(code.match(/registerAllPresets\?\.\(\)/g)).toHaveLength(1);
+  });
 });
