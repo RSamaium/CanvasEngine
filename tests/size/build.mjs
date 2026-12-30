@@ -7,7 +7,7 @@ import canvasengine from "../../packages/compiler/dist/index.js";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const packages = path.resolve(here, "../../packages");
 
-export const games = ["basic", "weather", "full"];
+export const games = ["basic", "weather", "full", "by-name"];
 
 export async function buildGame(game) {
   await build({
