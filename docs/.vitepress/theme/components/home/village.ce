@@ -1,0 +1,76 @@
+<Canvas width={740} height={493} resolution={2} backgroundColor="#33434b">
+  <Container sortableChildren={true}>
+    <Sprite image="/demo/village.webp" />
+
+    @for (lamp of lamps) {
+      <Sprite image="/demo/lamp.png" x={lamp.x} y={lamp.y} anchor={[0.5, 1]} zIndex={lamp.y} />
+    }
+    @for (person of people) {
+      <Sprite image={person.image} x={person.x} y={person.y} anchor={[0.5, 1]} zIndex={person.y} />
+    }
+
+    <Sprite id="crystal" image="/demo/crystal.png" x={crystalX} y={crystalFloatY} anchor={[0.5, 1]} zIndex={crystalY} visible={crystalVisible} />
+    <Sprite id="hero" image="/demo/knight.png" x={heroX} y={heroBounceY} scale={heroScale} anchor={[0.5, 1]} zIndex={heroZ} controls={controls} />
+  </Container>
+</Canvas>
+
+<script>
+  import { computed, signal, tick } from "canvasengine";
+  import { expose } from "@canvasengine/agent";
+
+  const lamps = [{ x: 146, y: 251 }, { x: 572, y: 251 }, { x: 275, y: 397 }, { x: 445, y: 397 }];
+  const people = [
+    { image: "/demo/villager.png", x: 232, y: 264 },
+    { image: "/demo/merchant.png", x: 496, y: 264 },
+    { image: "/demo/cat.png", x: 392, y: 474 },
+  ];
+
+  const SPEED = 4;
+  const time = signal(0);
+
+  const heroX = signal(60);
+  const heroY = signal(312);
+  const heroSide = signal(1);
+  const walking = signal(false);
+  const heroScale = computed(() => ({ x: heroSide(), y: 1 }));
+  const heroZ = computed(() => heroY() + 1);
+  const heroBounceY = computed(() => heroY() - (walking() ? Math.abs(Math.sin(time() / 90)) * 5 : 0));
+
+  const crystalX = signal(662);
+  const crystalY = signal(312);
+  const crystalVisible = signal(false);
+  const crystalFloatY = computed(() => crystalY() - 6 - Math.sin(time() / 260) * 4);
+
+  const score = signal(0);
+  // Too short on purpose: the hero moves 4 px at a time and steps over the crystal.
+  // The agent finds this bug, then raises the value.
+  const pickupDistance = signal(1);
+
+  let moved = false;
+  const move = (x, y) => () => {
+    moved = true;
+    if (x) heroSide.set(Math.sign(x));
+    heroX.update((value) => value + x);
+    heroY.update((value) => value + y);
+  };
+  const controls = {
+    left: { repeat: true, bind: "left", keyDown: move(-SPEED, 0) },
+    right: { repeat: true, bind: "right", keyDown: move(SPEED, 0) },
+    up: { repeat: true, bind: "up", keyDown: move(0, -SPEED) },
+    down: { repeat: true, bind: "down", keyDown: move(0, SPEED) },
+  };
+
+  tick(({ deltaTime }) => {
+    time.update((value) => value + deltaTime);
+    walking.set(moved);
+    moved = false;
+
+    const distance = Math.hypot(heroX() - crystalX(), heroY() - crystalY());
+    if (crystalVisible() && distance < pickupDistance()) {
+      crystalVisible.set(false);
+      score.update((value) => value + 1);
+    }
+  });
+
+  expose({ heroX, heroY, crystalX, crystalY, crystalVisible, pickupDistance, score });
+</script>

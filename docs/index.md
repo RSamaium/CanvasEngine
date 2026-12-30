@@ -1,3 +1,9 @@
+---
+title: CanvasEngine, the 2D game engine your agent can play
+titleTemplate: false
+description: Reactive components and ready-made game systems, built on PixiJS. Your AI agent writes the game, then plays it to check that it works.
+---
+
 # Canvas Engine
 
 CanvasEngine is a reactive 2D game framework built on PixiJS, Vite, and `.ce` components.
