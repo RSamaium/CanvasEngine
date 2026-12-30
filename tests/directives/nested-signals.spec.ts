@@ -1,7 +1,8 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { Container, h, loop, signal } from "canvasengine";
 import { Directive, registerDirective } from "../../packages/core/src/engine/directive";
 import { TestBed } from "../../packages/core/testing";
+import { howler } from "../../packages/core/src/engine/libraries";
 
 const howls = vi.hoisted(() => [] as any[]);
 vi.mock("howler", () => {
@@ -87,6 +88,9 @@ describe("a signal inside the object of a directive", () => {
 });
 
 describe("sound", () => {
+  // The sound library comes with the first sound
+  beforeAll(() => howler.load());
+
   test("plays and pauses with its signal", async () => {
     const playing = signal(false);
     await mount({ sound: { src: "a.mp3", playing, volume: 0.5 } });
@@ -119,6 +123,24 @@ describe("sound", () => {
     expect(directive.maxDistance).toBe(200);
     value.set(after);
     expect(directive.maxDistance).toBe(400);
+  });
+
+  test("keeps the last values while the sound library is loading", async () => {
+    vi.resetModules();
+    const { Sound } = await import("../../packages/core/src/directives/Sound");
+    const { howler: loading } = await import("../../packages/core/src/engine/libraries");
+    const props: any = { context: {}, sound: { src: "a.mp3", playing: false, volume: 0.1 } };
+    const sound = new Sound();
+    sound.onMount({ props } as any);
+    expect(howls).toHaveLength(0);
+    for (const [name, value] of [["playing", true], ["volume", 0.7]] as const) {
+      props.sound[name] = value;
+      sound.onUpdate(props.sound, undefined, name);
+    }
+    await loading.load();
+    await Promise.resolve();
+    expect(howls).toHaveLength(1);
+    expect(newCalls().filter(([name]) => name !== "on")).toEqual([["volume", 0.7], ["play"]]);
   });
 
   test("starts once when a tracked item of a loop changes", async () => {

@@ -16,6 +16,9 @@ for (const [folder, name] of [["core", "canvasengine"], ["presets", "@canvasengi
   }
 }
 
+const pixi = path.join(installed, "pixi.js");
+if (!fs.existsSync(pixi)) fs.symlinkSync(fs.realpathSync(path.join(packages, "core/node_modules/pixi.js")), pixi, "junction");
+
 // "await" is the "full" game, started by `main-await.ts`
 export const games = ["basic", "weather", "full", "await", "by-name"];
 
@@ -36,11 +39,6 @@ export async function buildGame(game) {
         },
       },
     ],
-    resolve: {
-      alias: {
-        "pixi.js": `${packages}/core/node_modules/pixi.js`,
-      },
-    },
     build: { target: "esnext", outDir: path.join(here, "dist", game), emptyOutDir: true, reportCompressedSize: false, chunkSizeWarningLimit: 5000 },
   });
   return path.join(here, "dist", game);

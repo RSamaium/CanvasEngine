@@ -1,4 +1,4 @@
-import { Application, ApplicationOptions, type AccessibilityOptions } from "pixi.js";
+import { type Application, type ApplicationOptions, type AccessibilityOptions } from "pixi.js";
 import { Observable, Subscription } from "rxjs";
 import { ComponentFunction, h } from "./signal";
 import { useProps } from '../hooks/useProps';
@@ -81,6 +81,7 @@ export const bootstrapCanvas = async (rootElement: HTMLElement | null, canvas: C
   Object.entries(components ?? {}).forEach(([name, componentClass]) => {
     registerComponent(name, componentClass);
   });
+
   const initOptions = {
     resizeTo: rootElement,
     autoStart: false,

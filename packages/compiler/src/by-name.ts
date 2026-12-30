@@ -1,7 +1,7 @@
 import * as ts from "typescript";
 
 /** The components which the presets register for themselves: a game can only create them by their name. */
-const PRESET_NAMES = new Set(["CompositeTileLayer", "RainTextureLayer", "RainImpactLayer", "WeatherParticleLayer"]);
+export const PRESET_NAMES = new Set(["CompositeTileLayer", "RainTextureLayer", "RainImpactLayer", "WeatherParticleLayer", "WeatherLightningLayer", "WeatherRoot"]);
 
 export interface ComponentsByName {
   /** The module creates a component by a name which it does not register itself */

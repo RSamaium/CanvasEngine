@@ -1,6 +1,7 @@
 import { signal, type WritableArraySignal, type WritableSignal } from "@signe/reactive";
-import { Howl } from "howler";
+import type { Howl } from "howler";
 import { Assets } from "pixi.js";
+import { howler } from "../engine/libraries";
 
 /** A file, or a list of files kept together. */
 export type AssetList = Record<string, string | string[]>;
@@ -27,8 +28,9 @@ const isSound = (url: string) => SOUND.test(url.split(/[?#]/)[0]) || url.startsW
 /** Howler keeps the sound of a URL as long as one `Howl` uses it: the next one with this URL does not download it again. */
 const sounds = new Map<string, Howl>();
 
-const loadSound = (url: string) =>
-  new Promise<Howl>((resolve, reject) => {
+const loadSound = async (url: string) => {
+  const { Howl } = await howler.load();
+  return new Promise<Howl>((resolve, reject) => {
     const sound = new Howl({
       src: url,
       preload: true,
@@ -39,6 +41,7 @@ const loadSound = (url: string) =>
       onloaderror: (_id, error) => reject(new Error(`sound not loaded (${error})`)),
     });
   });
+};
 
 const loadedAsset = (url: string) => (isSound(url) ? sounds.get(url) : Assets.cache.has(url) ? Assets.cache.get(url) : undefined);
 
