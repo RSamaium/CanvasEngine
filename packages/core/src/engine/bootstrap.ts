@@ -1,4 +1,4 @@
-import { Application, ApplicationOptions } from "pixi.js";
+import { Application, ApplicationOptions, type AccessibilityOptions } from "pixi.js";
 import { Observable, Subscription } from "rxjs";
 import { ComponentFunction, h } from "./signal";
 import { useProps } from '../hooks/useProps';
@@ -38,6 +38,8 @@ export interface BootstrapOptions extends ApplicationOptions {
   autoRegister?: boolean; // true by default if components is not provided
   enableLayout?: boolean; // true by default
   teardown?: Partial<TeardownOptions>;
+  /** Settings of the HTML tags placed over the `accessible` elements. */
+  accessibilityOptions?: Partial<AccessibilityOptions>;
 }
 
 type BootstrapResult = {
@@ -114,7 +116,7 @@ export const bootstrapCanvas = async (rootElement: HTMLElement | null, canvas: C
     // The tags of the `accessible` elements stay when the mouse moves
     accessibilityOptions: {
       deactivateOnMouseMove: false,
-      ...(appOptions as Partial<ApplicationOptions>).accessibilityOptions,
+      ...options?.accessibilityOptions,
     },
     layout: {
       throttle: 0,
