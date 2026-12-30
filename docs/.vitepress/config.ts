@@ -119,6 +119,10 @@ const guideMenu = [
         link: "/components/mesh",
       },
       {
+        text: "Card3D",
+        link: "/components/card-3d",
+      },
+      {
         text: "DOMContainer",
         link: "/components/dom-container",
       },
