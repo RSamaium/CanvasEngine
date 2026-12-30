@@ -230,6 +230,8 @@
    "blur": "number",
    "border": "Border",
    "bottom": "Size",
+   "cacheAsTexture": "boolean | CacheAsTextureOptions",
+   "cacheKey": "{}",
    "children": "any[]",
    "click": "FederatedEventHandler<FederatedPointerEvent>",
    "clip": "ClipProps",

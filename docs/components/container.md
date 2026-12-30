@@ -100,6 +100,35 @@ Percentage dimensions follow the canvas and are recalculated after a renderer re
 
 Numeric dimensions supplied by signals can start at zero and update after mount; nested flex containers will use the new dimensions for their next layout calculation.
 
+## Cache the content as an image
+
+A panel with hundreds of elements which rarely change can be drawn once in a texture, then shown as one image:
+
+```html
+<Container cacheAsTexture>
+  <Inventory />
+</Container>
+```
+
+| Prop | Type | Description |
+|------|------|-------------|
+| `cacheAsTexture` | `boolean \| { resolution?, antialias?, scaleMode? }` | Turns the cache on. An object chooses the quality of the image |
+| `cacheKey` | any value | The image is drawn again only when this value changes |
+
+Both can be signals.
+
+**Without `cacheKey`**, the image is drawn again when something changes inside: a text, a color, a position, an element added or removed, an image which finishes loading. It is shown one frame later. Moving the container itself costs nothing.
+
+**With `cacheKey`**, you decide. What moves inside is not shown until the key changes:
+
+```html
+<Container cacheAsTexture={{ resolution: 2 }} cacheKey={inventoryVersion}>
+  <Inventory />
+</Container>
+```
+
+Do not cache a content which is animated all the time: drawing the image at each frame costs more than no cache at all. If the container is scaled up, give a higher `resolution` or it will look blurry. The image uses graphics memory: its size is the one of the content.
+
 ## Native PixiJS children
 
 Use `pixiChildren` when you need to mount PixiJS objects directly inside a
