@@ -4,7 +4,7 @@ import type { CompileMetadata } from "./types";
 export const PRIMITIVE_COMPONENTS = new Set([
   "Canvas", "Sprite", "Text", "BitmapText", "Viewport", "Capture", "Graphics", "Container", "RenderLayer", "Navigation",
   "ImageMap", "NineSliceSprite", "Rect", "Circle", "Ellipse", "Triangle",
-  "TilingSprite", "Particles", "Video", "Mesh", "Rope", "Svg", "DOMContainer", "DOMElement",
+  "TilingSprite", "Particles", "Video", "Mesh", "Rope", "Card3D", "Svg", "DOMContainer", "DOMElement",
   "DOMSprite", "Button", "Joystick",
 ]);
 

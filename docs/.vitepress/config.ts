@@ -151,6 +151,10 @@ const guideMenu = [
         link: "/components/rope",
       },
       {
+        text: "Card3D",
+        link: "/components/card-3d",
+      },
+      {
         text: "DOMContainer",
         link: "/components/dom-container",
       },

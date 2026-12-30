@@ -114,6 +114,7 @@ const DOM_UNSUPPORTED_TAGS = new Set([
   "Svg",
   "Mesh",
   "Rope",
+  "Card3D",
   "Scene",
   "ParticlesEmitter",
   "Sprite",
