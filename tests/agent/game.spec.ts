@@ -64,6 +64,53 @@ describe.skipIf(!canRun)("a game in a real browser", { timeout: 60_000 }, () => 
     expect(await game.getAll("#enemy")).toHaveLength(1);
   });
 
+  const events = async () => (await game.state()).events;
+
+  test("finds the HTML of the game by its id and its text", async () => {
+    await start("src/html.ce");
+    const { box } = await game.get("#solo");
+    expect(box).toMatchObject({ x: 100, y: 300 });
+    expect(box.width).toBeGreaterThan(20);
+    expect(box.height).toBeGreaterThan(10);
+
+    expect(await game.click("#solo")).toMatchObject({ hit: "<button>", changed: expect.arrayContaining(['state.events: [] -> ["solo"]']) });
+    await game.click("text=Solo");
+    // The button with this text, in a panel that has several
+    await game.click("text=play");
+    // Its icon
+    await game.click("css=.play i");
+    expect(await events()).toEqual(["solo", "solo", "play", "play"]);
+
+    await expect(game.click("text=Yes")).rejects.toThrow('"text=Yes" matches 2 HTML elements of #panel');
+    await expect(game.click("text=Gone")).rejects.toThrow("#gone is hidden");
+    await expect(game.film({ selector: "#solo" })).rejects.toThrow("#solo is HTML");
+    const size = (png: Uint8Array) => Buffer.from(png).readUInt32BE(16);
+    expect(Math.abs(size(await game.screenshot("#solo")) - box.width)).toBeLessThanOrEqual(1);
+  });
+
+  test("sends the events of the mouse to the HTML", async () => {
+    await start("src/html.ce");
+    await game.click("css=.mouse");
+    expect(await events()).toEqual(["enter", "down", "up", "click"]);
+    await game.click("css=.name");
+    await game.type("Bob");
+    // Elsewhere, on the canvas: the field loses the focus
+    await game.click({ x: 900, y: 600 });
+    await expect(game.type("Bob")).rejects.toThrow("No text field to type in");
+    expect(await events()).toEqual(["enter", "down", "up", "click", "leave", "focus"]);
+    // The button that receives the end of a movement is not clicked
+    await game.drag({ x: 900, y: 600 }, "css=.play");
+    expect(await events()).not.toContain("play");
+  });
+
+  test("warns when a player could not click on the HTML", async () => {
+    await start("src/html.ce");
+    expect((await game.click("css=.off")).warning).toBe("<span> is disabled: it does not react to the player.");
+    expect((await game.click("#under")).warning).toBe("#under did not receive the pointer: <div> is in front of it.");
+    expect((await game.click("css=.play")).warning).toBeUndefined();
+    expect(await events()).toEqual(["play"]);
+  });
+
   test("the same steps give the same game", async () => {
     const play = async () => {
       await start();

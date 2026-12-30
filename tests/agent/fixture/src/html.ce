@@ -1,0 +1,36 @@
+<Canvas backgroundColor="#102030">
+  <Container>
+    <DOMContainer id="solo" x={100} y={300}>
+      <button click={() => say("solo")}>Solo</button>
+    </DOMContainer>
+    <DOMContainer id="panel" x={100} y={100}>
+      <div>
+        <button class="play" click={() => say("play")}><i>&gt;</i> Play</button>
+        <button class="mouse" mouseenter={() => say("enter")} mousedown={() => say("down")} mouseup={() => say("up")}
+          click={() => say("click")} mouseleave={() => say("leave")}>Hold</button>
+        <button class="off" disabled={true} mousedown={() => say("off")} click={() => say("off")}><span>Locked</span></button>
+        <input class="name" focus={() => say("focus")} />
+        <button>Yes</button>
+        <button>Yes</button>
+      </div>
+    </DOMContainer>
+    <DOMContainer id="under" x={400} y={300}>
+      <button click={() => say("under")}>Under</button>
+    </DOMContainer>
+    <DOMContainer id="over" x={390} y={290}>
+      <div style="width: 200px; height: 80px; background: brown"></div>
+    </DOMContainer>
+    <DOMContainer id="gone" x={100} y={400} visible={false}>
+      <button>Gone</button>
+    </DOMContainer>
+  </Container>
+</Canvas>
+
+<script>
+  import { signal } from "canvasengine";
+  import { expose } from "@canvasengine/agent";
+
+  const events = signal([]);
+  const say = (name) => events.set([...events(), name]);
+  expose({ events });
+</script>

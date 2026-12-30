@@ -1,16 +1,17 @@
 import { enableExpose } from "../expose";
-import { Actor, type Point, type Target } from "./act";
+import { Actor, type Aim, type Hit, type Target } from "./act";
 import { describeChanges, takeSnapshot } from "./changes";
 import { Clock } from "./clock";
 import { Condition, readShared } from "./condition";
-import { Inspector, type NodeDetails } from "./inspect";
+import { Inspector, type NodeDetails, type Point } from "./inspect";
 import { Logs, type LogEntry } from "./logs";
+import { htmlOf, isDisabled } from "./page";
 import { captureCanvas, composeSheet, copyCanvas, type Shot } from "./screenshot";
 import { toPlain } from "./values";
 import { Watcher } from "./watch";
 
-export type { Point, Target } from "./act";
-export type { Box, NodeDetails, NodeInfo } from "./inspect";
+export type { Target } from "./act";
+export type { Box, NodeDetails, NodeInfo, Point } from "./inspect";
 export type { LogEntry } from "./logs";
 
 const REGISTRY_KEY = Symbol.for("canvasengine.canvases");
@@ -187,7 +188,7 @@ export class Driver {
   async film({ frames = 60, shots = 6, selector }: FilmOptions = {}): Promise<FilmResult> {
     checkFrames(frames);
     if (!Number.isInteger(shots) || shots < 2 || shots > 12) throw new Error("shots must be a whole number from 2 to 12.");
-    const target = selector === undefined ? null : this.inspector.findOne(selector);
+    const target = selector === undefined ? null : this.findDrawn(selector);
     this.clock.pause();
 
     const firstFrame = this.clock.frame;
@@ -212,6 +213,13 @@ export class Driver {
       }
     });
     return { image: composeSheet(views), ...result };
+  }
+
+  /** An element drawn on the canvas, as the HTML is not in its images. */
+  private findDrawn(selector: string): any {
+    const node = this.inspector.findOne(selector);
+    if (htmlOf(node)) throw new Error(`${this.inspector.label(node)} is HTML, and this image shows only the canvas.`);
+    return node;
   }
 
   /** The element with some space around, to see what it touches. */
@@ -279,7 +287,7 @@ export class Driver {
 
   /** Takes the target and drops it on another one, moving a little on each frame. */
   drag(target: Target, to: Target, { frames = 10 }: PressOptions = {}): Promise<ActionResult> {
-    const end = this.actor.point(to);
+    const end = this.actor.aim(to).point;
     return this.pointed(target, async (start) => {
       this.actor.down(start);
       await this.wait(1);
@@ -345,7 +353,7 @@ export class Driver {
   /** The canvas as a PNG data URL, or only the part covered by an element. */
   screenshot(selector?: string): string {
     if (!selector) return captureCanvas(this.app);
-    return captureCanvas(this.app, this.inspector.info(this.inspector.findOne(selector)).box);
+    return captureCanvas(this.app, this.inspector.info(this.findDrawn(selector)).box);
   }
 
   getLogs(level?: LogEntry["level"], limit?: number): LogEntry[] {
@@ -481,26 +489,29 @@ export class Driver {
   }
 
   private async pointed(target: Target, action: (point: Point) => Promise<void>): Promise<ActionResult> {
-    const point = this.actor.point(target);
+    const aim = this.actor.aim(target);
+    const { point } = aim;
     const hit = this.actor.hit(point);
-    const warning = this.explainHit(target, hit);
+    const warning = this.explainHit(aim, hit);
     const result = await this.observe(() => action(point));
     const warnings = joinTexts(warning, result.warning);
-    return { ...result, hit, ...(warnings ? { warning: warnings } : {}) };
+    return { ...result, hit: hit.label, ...(warnings ? { warning: warnings } : {}) };
   }
 
-  private explainHit(target: Target, hit: string | null): string | undefined {
-    if (typeof target !== "string" || target.startsWith("css=")) return;
-    const node = this.inspector.findOne(target);
-    const label = this.inspector.label(node);
-    if (hit === null) return `${label} does not react to the pointer: it has no pointer event, or its eventMode is "none".`;
-    for (const { node: other } of this.inspector.nodes()) {
-      if (this.inspector.label(other) !== hit) continue;
+  private explainHit({ node, html, label }: Aim, hit: Hit): string | undefined {
+    if (hit.html && isDisabled(hit.html)) return `${hit.label} is disabled: it does not react to the player.`;
+    if (html) {
       // The event goes up from a child of the target, or the target passes it to a parent
-      for (let current = other; current; current = current.parent) if (current === node) return;
-      for (let current = node; current; current = current.parent) if (current === other) return;
+      if (hit.html && (html.contains(hit.html) || hit.html.contains(html))) return;
+    } else if (!node) {
+      return;
+    } else if (hit.label === null) {
+      return `${label} does not react to the pointer: it has no pointer event, or its eventMode is "none".`;
+    } else {
+      for (let current = hit.node; current; current = current.parent) if (current === node) return;
+      for (let current = node; current; current = current.parent) if (current === hit.node) return;
     }
-    return `${label} did not receive the pointer: ${hit} is in front of it.`;
+    return `${label} did not receive the pointer: ${hit.label ?? "the canvas"} is in front of it.`;
   }
 
   private trackFetch() {

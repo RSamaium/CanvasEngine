@@ -76,7 +76,7 @@ The state comes first, then the elements with an `id`, then the others. Only the
 
 A value that went further than its start and its end is given with its extremes: `#hero: y 300 -> 300 (min 200)` is a jump. An element that came and went between the two is there too: `#bullet: added then removed`.
 
-A click also tells which element received it, and warns when another one is in front of the target.
+A click also tells which element received it, and warns when another one is in front of the target, or when the button is disabled.
 
 ## Wait for a Moment
 

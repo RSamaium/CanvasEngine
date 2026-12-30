@@ -58,7 +58,7 @@ The plugin works only on the dev server. It adds nothing to a build.
 | `#hero` | The element with `id="hero"` |
 | `Sprite` | Every element with this tag. `Rect`, `Circle`, `Ellipse`, `Triangle` and `Svg` are drawn by `Graphics`, which is their tag |
 | `Text#score` | Both conditions |
-| `text=Play` | The elements whose text contains "play" |
+| `text=Play` | The elements whose text contains "play". In the HTML of a [`DOMContainer`](/components/dom-container), a click goes to the button that shows it |
 | `e12` | The name given by the agent in the scene |
 | `Sprite[0]` | The first match |
 | `css=button` | An HTML element. Only to click, hover, drag, scroll or type |

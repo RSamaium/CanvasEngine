@@ -116,6 +116,8 @@ export class Browser {
       const { sessionId } = await browser.send("Target.attachToTarget", { targetId, flatten: true });
       browser.sessionId = sessionId;
       await browser.send("Page.enable");
+      // Without a window, the page would not have the focus, and its fields would not send their focus events
+      await browser.send("Emulation.setFocusEmulationEnabled", { enabled: true });
       if (!options.headed) {
         await browser.send("Emulation.setDeviceMetricsOverride", {
           width: options.width, height: options.height, deviceScaleFactor: 1, mobile: false,
