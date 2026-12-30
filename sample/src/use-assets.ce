@@ -1,0 +1,29 @@
+<Canvas backgroundColor="#141c2b">
+  @if (town.ready) {
+    <Container>
+      <Sprite image="night-town.webp" width={760} height={430} />
+      <Text text={message} x={24} y={450} size={16} color="#dbe6ff" />
+    </Container>
+  } @else {
+    <Container x={120} y={180}>
+      <Text text={label} size={20} color="#dbe6ff" />
+      <Rect y={36} width={400} height={14} color="#22314d" borderRadius={7} />
+      <Rect y={36} width={barWidth} height={14} color="#ffd166" borderRadius={7} />
+    </Container>
+  }
+</Canvas>
+
+<script>
+  import { computed, preloadAssets, useAssets } from "canvasengine";
+
+  const town = useAssets({
+    background: "night-town.webp",
+    faces: ["hud-avatar.png", "back.png"],
+    missing: "this-file-does-not-exist.png",
+  });
+  const label = computed(() => `Loading ${Math.round(town.progress() * 100)}%`);
+  const barWidth = computed(() => Math.max(14, town.progress() * 400));
+  const message = computed(() => `Everything is there, except: ${town.failed().join(", ")}`);
+
+  preloadAssets(["beach.webp"]).then(() => console.log("beach.webp is ready for later"));
+</script>

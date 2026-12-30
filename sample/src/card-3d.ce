@@ -1,0 +1,78 @@
+<Canvas backgroundColor="#16202e">
+  <Container>
+    <Text text="Click a card. Move the mouse over the last one." x={30} y={20} size={16} color="#8fa7c1" />
+    @for (card of cards) {
+      <Card3D front={card.front} back={back} x={card.x} y={190} anchor={0.5} flip={card.flip} cursor="pointer" click={card.turn} />
+    }
+    <Card3D front={ace} back={back} x={690} y={190} anchor={0.5} flip={leanX} tilt={leanY} perspective={500} pointermove={lean} pointerleave={rest} />
+
+    <Text text="flip: 0, 30, 60, 85, 120, 150, 180 - tilt: 40" x={30} y={330} size={14} color="#8fa7c1" />
+    @for (step of steps) {
+      <Card3D front={ace} back={back} x={step.x} y={360} width={90} flip={step.flip} tilt={step.tilt} perspective={400} />
+    }
+  </Container>
+</Canvas>
+
+<script>
+  import { animatedSignal, signal } from "canvasengine";
+  import { Texture } from "pixi.js";
+
+  const paint = (color, draw) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 150;
+    canvas.height = 210;
+    const context = canvas.getContext("2d");
+    context.fillStyle = color;
+    context.beginPath();
+    context.roundRect(2, 2, 146, 206, 14);
+    context.fill();
+    context.textAlign = "center";
+    draw(context);
+    return Texture.from(canvas);
+  };
+  const face = (rank, suit, color) => paint("#fdfaf2", (context) => {
+    context.fillStyle = color;
+    context.font = "bold 30px Arial";
+    context.fillText(rank, 26, 40);
+    context.font = "80px Arial";
+    context.fillText(suit, 75, 132);
+  });
+  const ace = face("A", "♠", "#1c2333");
+  const back = paint("#8c2f39", (context) => {
+    context.strokeStyle = "#f0c987";
+    context.lineWidth = 3;
+    context.strokeRect(14, 14, 122, 182);
+    context.fillStyle = "#f0c987";
+    context.font = "bold 26px Arial";
+    context.fillText("BACK", 75, 114);
+  });
+
+  const cards = [["A", "♠", "#1c2333"], ["7", "♥", "#c0392b"], ["K", "♦", "#c0392b"]].map(([rank, suit, color], index) => {
+    const flip = animatedSignal(180, { duration: 600 });
+    let open = false;
+    return {
+      x: 120 + index * 180,
+      front: face(rank, suit, color),
+      flip,
+      turn: () => {
+        open = !open;
+        flip.set(open ? 0 : 180);
+      },
+    };
+  });
+
+  const leanX = signal(0);
+  const leanY = signal(0);
+  const lean = (event) => {
+    const point = event.getLocalPosition(event.currentTarget);
+    leanX.set(point.x * 0.35);
+    leanY.set(point.y * -0.25);
+  };
+  const rest = () => {
+    leanX.set(0);
+    leanY.set(0);
+  };
+
+  const steps = [0, 30, 60, 85, 120, 150, 180].map((flip, index) => ({ flip, tilt: 0, x: 30 + index * 100 }));
+  steps.push({ flip: 0, tilt: 40, x: 730 });
+</script>

@@ -6,27 +6,28 @@ import { DisplayObjectProps } from "./types/DisplayObject";
 import { SignalOrPrimitive } from "./types";
 import { isPercent, toNumeric } from "../utils/functions";
 import { setObservablePoint } from "../engine/utils";
+import { toFill, toStroke, type Fill } from "../utils/fills";
 
 interface GraphicsProps extends DisplayObjectProps {
   draw?: (graphics: PixiGraphics, width: number, height: number, anchor?: [number, number]) => void;
 }
 
 interface RectProps extends DisplayObjectProps {
-  color: SignalOrPrimitive<string>;
+  color: SignalOrPrimitive<Fill>;
 }
 
 interface CircleProps extends DisplayObjectProps {
   radius: SignalOrPrimitive<number>;
-  color: SignalOrPrimitive<string>;
+  color: SignalOrPrimitive<Fill>;
 }
 
 interface EllipseProps extends DisplayObjectProps {
-  color: SignalOrPrimitive<string>;
+  color: SignalOrPrimitive<Fill>;
 }
 
 interface TriangleProps extends DisplayObjectProps {
   base: SignalOrPrimitive<number>;
-  color: SignalOrPrimitive<string>;
+  color: SignalOrPrimitive<Fill>;
 }
 
 interface SvgProps extends DisplayObjectProps {
@@ -258,6 +259,11 @@ class CanvasGraphics extends DisplayObject(PixiGraphics) {
     }
   }
 
+  /** Calls the draw function again. The signals already followed stay the same. */
+  redraw() {
+    if (!this.destroyed) untracked(() => this.#redraw?.());
+  }
+
   /** Redraws when the size or anchor differs from the last drawing. */
   #redrawIfSizeChanged() {
     const redraw = this.#redraw;
@@ -316,6 +322,9 @@ const graphicsAnchor = (anchor, width, height) => {
  */
 const propValue = (value: any) => isSignal(value) ? value() : value;
 
+/** An image used as a color has just been loaded. */
+const redrawShape = (g: any) => g.redraw?.();
+
 export function Rect(props: RectProps) {
   const { color, borderRadius, border } = props as any;
 
@@ -330,9 +339,9 @@ export function Rect(props: RectProps) {
       }
       const borderValue = propValue(border);
       if (borderValue) {
-        g.stroke(borderValue);
+        g.stroke(toStroke(borderValue, () => redrawShape(g)));
       }
-      g.fill(propValue(color));
+      g.fill(toFill(propValue(color), () => redrawShape(g)));
     },
     ...props
   })
@@ -350,9 +359,9 @@ export function Circle(props: CircleProps) {
       }
       const borderValue = propValue(border);
       if (borderValue) {
-        g.stroke(borderValue);
+        g.stroke(toStroke(borderValue, () => redrawShape(g)));
       }
-      g.fill(propValue(color));
+      g.fill(toFill(propValue(color), () => redrawShape(g)));
     },
     ...props
   })
@@ -367,9 +376,9 @@ export function Ellipse(props: EllipseProps) {
       g.ellipse(x + width / 2, y + height / 2, width / 2, height / 2);
       const borderValue = propValue(border);
       if (borderValue) {
-        g.stroke(borderValue);
+        g.stroke(toStroke(borderValue, () => redrawShape(g)));
       }
-      g.fill(propValue(color));
+      g.fill(toFill(propValue(color), () => redrawShape(g)));
     },
     ...props
   })
@@ -385,10 +394,10 @@ export function Triangle(props: TriangleProps) {
       g.lineTo(x + gWidth / 2, y);
       g.lineTo(x + gWidth, y + gHeight);
       g.lineTo(x, y + gHeight);
-      g.fill(propValue(color));
+      g.fill(toFill(propValue(color), () => redrawShape(g)));
       const borderValue = propValue(border);
       if (borderValue) {
-        g.stroke(borderValue);
+        g.stroke(toStroke(borderValue, () => redrawShape(g)));
       }
     },
     ...props

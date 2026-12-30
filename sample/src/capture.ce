@@ -1,0 +1,42 @@
+<Canvas backgroundColor="#10151f">
+  <Viewport captureAs="world" worldWidth={1600} worldHeight={1000} screenWidth={620} screenHeight={420} clamp={{ direction: "all" }} drag={true} wheel={true}>
+    <Rect width={1600} height={1000} color="#28543c" />
+    @for (tree of trees) {
+      <Circle x={tree.x} y={tree.y} radius={tree.size} color="#1b3a29" />
+    }
+    <Rect x={620} y={300} width={240} height={150} color="#b08968" />
+    <Text text="Village" x={680} y={355} size={30} color="#ffffff" />
+    <Circle x={hero.x} y={hero.y} radius={20} color="#ffd166" />
+  </Viewport>
+  <Container x={650} y={20}>
+    <Text text="Whole world" size={14} color="#8fa7c1" />
+    <Capture of="world" area="world" y={24} width={240} height={150} fps={10} />
+    <Text text="Around the hero, mirrored" y={190} size={14} color="#8fa7c1" />
+    <Capture of="world" area={around} x={240} y={214} width={240} height={120} scale={{ x: -1, y: 1 }} fps={30} background="#000000" />
+    <Text text="captureImage(): click here" y={350} size={14} color="#ffd166" click={shoot} cursor="pointer" />
+    @if (picture) {
+      <Sprite image={picture} y={374} />
+    }
+  </Container>
+</Canvas>
+
+<script>
+  import { captureImage, computed, signal, tick } from "canvasengine";
+
+  const hero = { x: signal(500), y: signal(400) };
+  const around = computed(() => ({ x: hero.x() - 120, y: hero.y() - 60, width: 240, height: 120 }));
+  const picture = signal(null);
+  const trees = Array.from({ length: 60 }, (_, index) => ({
+    x: (index * 397) % 1600,
+    y: (index * 211) % 1000,
+    size: 18 + (index % 5) * 6,
+  }));
+  const shoot = async () => picture.set(await captureImage("world", { width: 160 }));
+
+  let time = 0;
+  tick(({ deltaTime }) => {
+    time += deltaTime / 1000;
+    hero.x.set(700 + Math.cos(time * 0.6) * 450);
+    hero.y.set(480 + Math.sin(time * 0.9) * 300);
+  });
+</script>

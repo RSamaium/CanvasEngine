@@ -70,6 +70,8 @@ Graphics update their layout bounds after drawing. This makes percentage-based p
 
 Use these components when a primitive shape is enough and a custom `draw` function would add noise.
 
+`color` is a color, or [a gradient or an image](/concepts/fills).
+
 ### Rectangle
 
 ```html

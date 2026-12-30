@@ -1,15 +1,17 @@
-import { Application, ApplicationOptions } from "pixi.js";
+import { type Application, type ApplicationOptions, type AccessibilityOptions } from "pixi.js";
 import { Observable, Subscription } from "rxjs";
 import { ComponentFunction, h } from "./signal";
 import { useProps } from '../hooks/useProps';
 import { configureTeardown, registerComponent, type TeardownOptions } from './reactive';
 import { layoutsReady, loadLayout, loadLayoutWhenNeeded, registerRenderer } from './layoutLoader';
+import { createApplication } from './webgpu';
 
 /**
  * Extended options for bootstrapCanvas that includes component registration configuration.
  * 
  * @property components - Optional mapping of component names to their classes (can include mocks for testing)
  * @property autoRegister - No longer used: each component registers itself when it is imported. `registerAllComponents()` registers all of them.
+ * @property preference - `'webgl'` (default) or `'webgpu'`. WebGL is used when WebGPU is not available.
  * @property teardown - How removed element trees are destroyed, see `configureTeardown`.
  * `{ deferred: true }` spreads the destruction of a replaced scene over several frames.
  */
@@ -25,6 +27,8 @@ export interface BootstrapOptions extends ApplicationOptions {
    */
   enableLayout?: boolean;
   teardown?: Partial<TeardownOptions>;
+  /** Settings of the HTML tags placed over the `accessible` elements. */
+  accessibilityOptions?: Partial<AccessibilityOptions>;
 }
 
 type BootstrapResult = {
@@ -78,18 +82,22 @@ export const bootstrapCanvas = async (rootElement: HTMLElement | null, canvas: C
     registerComponent(name, componentClass);
   });
 
-  const app = new Application();
   const initOptions = {
     resizeTo: rootElement,
     autoStart: false,
     antialias: true,
     ...appOptions,
+    // The tags of the `accessible` elements stay when the mouse moves
+    accessibilityOptions: {
+      deactivateOnMouseMove: false,
+      ...options?.accessibilityOptions,
+    },
     layout: {
       throttle: 0,
       ...(layoutOptions ?? {}),
     },
   } as unknown as Partial<ApplicationOptions>;
-  await app.init(initOptions);
+  const app = await createApplication(initOptions);
   if (enableLayout !== false) await registerRenderer(app.renderer, (initOptions as any).layout);
 
   const renderCanvasElement = (canvasElement: any) => {

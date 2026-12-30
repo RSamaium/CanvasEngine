@@ -1,4 +1,4 @@
-import { Container, Graphics, Sprite, Texture } from "pixi.js";
+import { Container, Graphics, Sprite, Texture, TilingSprite } from "pixi.js";
 
 export type WeatherParticleEffect =
   | "embers"
@@ -7,7 +7,8 @@ export type WeatherParticleEffect =
   | "petals"
   | "fireflies"
   | "spores"
-  | "sand";
+  | "sand"
+  | "bubbles";
 
 export const WEATHER_PARTICLE_EFFECTS: WeatherParticleEffect[] = [
   "embers",
@@ -17,6 +18,7 @@ export const WEATHER_PARTICLE_EFFECTS: WeatherParticleEffect[] = [
   "fireflies",
   "spores",
   "sand",
+  "bubbles",
 ];
 
 export function isWeatherParticleEffect(value: unknown): value is WeatherParticleEffect {
@@ -53,6 +55,12 @@ interface WeatherParticleStyle {
   /** Tint reached at the end of the particle life (cooling embers). */
   endColor?: string;
   haze?: { color: string; alpha: number };
+  /** Sheets of dust or smoke carried by the wind, from the farthest one. `speed` is a part of the one of the wind. */
+  veils?: { color: string; alpha: number; stretch: number; speed: number }[];
+  /** A sharp heart under the glow, visible on a clear ground where the light alone is not. */
+  core?: boolean;
+  /** Part of the particles close to the eye: large and blurred. */
+  near?: number;
   /** Particles per 1280x720 area at `density = 100`. */
   densityScale: number;
 }
@@ -74,6 +82,7 @@ export interface WeatherParticleParams {
 
 interface WeatherParticle {
   sprite: Sprite;
+  core?: Sprite;
   x: number;
   y: number;
   vx: number;
@@ -131,6 +140,78 @@ const glowTextures = () =>
     context.fillStyle = gradient;
     context.fillRect(0, 0, 32, 32);
     return canvas;
+  });
+
+const coreTextures = () =>
+  cachedTextures("core", () => {
+    const target = createCanvas(32, 32);
+    if (!target) return null;
+    const { canvas, context } = target;
+    // White takes the color of the particle, grey a darker one: the edge stands out on a clear ground
+    const gradient = context.createRadialGradient(16, 16, 0, 16, 16, 9);
+    gradient.addColorStop(0, "rgba(255,255,255,1)");
+    gradient.addColorStop(0.35, "rgba(255,255,255,1)");
+    gradient.addColorStop(0.65, "rgba(205,205,205,0.55)");
+    gradient.addColorStop(1, "rgba(170,170,170,0)");
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, 32, 32);
+    return canvas;
+  });
+
+/** The same shapes out of focus: drawn very small, then enlarged. */
+const blurredTextures = (key: string, textures: Texture[]) =>
+  cachedTextures(
+    `${key}-blurred`,
+    (index) => {
+      const source = (textures[index].source as any)?.resource;
+      const small = createCanvas(10, 10);
+      const target = createCanvas(40, 40);
+      if (!small || !target || !source?.width) return null;
+      small.context.imageSmoothingEnabled = true;
+      small.context.drawImage(source, 2, 2, 6, 6);
+      target.context.imageSmoothingEnabled = true;
+      target.context.imageSmoothingQuality = "high";
+      target.context.drawImage(small.canvas, 0, 0, 40, 40);
+      return target.canvas;
+    },
+    textures.length
+  );
+
+const VEIL_SIZE = 256;
+
+/** Soft clouds which repeat without a visible edge. */
+const veilTextures = () =>
+  cachedTextures("veil", () => {
+    const target = createCanvas(VEIL_SIZE, VEIL_SIZE);
+    const image = target?.context.createImageData?.(VEIL_SIZE, VEIL_SIZE);
+    if (!target || !image) return null;
+    const hash = (x: number, y: number, seed: number) => {
+      const value = Math.sin(x * 127.1 + y * 311.7 + seed * 74.7) * 43758.5453;
+      return value - Math.floor(value);
+    };
+    const noise = (x: number, y: number, cells: number) => {
+      const px = (x / VEIL_SIZE) * cells;
+      const py = (y / VEIL_SIZE) * cells;
+      const left = Math.floor(px);
+      const top = Math.floor(py);
+      const smooth = (t: number) => t * t * (3 - 2 * t);
+      const u = smooth(px - left);
+      const v = smooth(py - top);
+      const at = (dx: number, dy: number) => hash((left + dx) % cells, (top + dy) % cells, cells);
+      return (at(0, 0) * (1 - u) + at(1, 0) * u) * (1 - v) + (at(0, 1) * (1 - u) + at(1, 1) * u) * v;
+    };
+    for (let y = 0; y < VEIL_SIZE; y++) {
+      for (let x = 0; x < VEIL_SIZE; x++) {
+        const value =
+          noise(x, y, 4) * 0.5 + noise(x, y, 9) * 0.27 + noise(x, y, 19) * 0.15 + noise(x, y, 41) * 0.08;
+        const cover = Math.min(Math.max((value - 0.28) / 0.48, 0), 1);
+        const offset = (y * VEIL_SIZE + x) * 4;
+        image.data[offset] = image.data[offset + 1] = image.data[offset + 2] = 255;
+        image.data[offset + 3] = Math.round(cover * cover * (3 - 2 * cover) * 255);
+      }
+    }
+    target.context.putImageData(image, 0, 0);
+    return target.canvas;
   });
 
 const ashTextures = () =>
@@ -227,6 +308,9 @@ const petalTextures = () =>
       context.bezierCurveTo(21, 4, 22, 16, 12, 22);
       context.closePath();
       context.fill();
+      context.strokeStyle = "rgba(150,115,125,0.55)";
+      context.lineWidth = 1;
+      context.stroke();
       return canvas;
     },
     2
@@ -251,8 +335,9 @@ const sandTextures = () =>
       const target = createCanvas(8, 8);
       if (!target) return null;
       const { canvas, context } = target;
-      const gradient = context.createRadialGradient(4, 4, 0, 4, 4, 4);
+      const gradient = context.createRadialGradient(4, 4, 0, 4, 4, 2.4);
       gradient.addColorStop(0, "rgba(255,255,255,1)");
+      gradient.addColorStop(0.6, "rgba(255,255,255,0.9)");
       gradient.addColorStop(1, "rgba(255,255,255,0)");
       context.fillStyle = gradient;
       context.fillRect(0, 0, 8, 8);
@@ -261,13 +346,32 @@ const sandTextures = () =>
     2
   );
 
+const bubbleTextures = () =>
+  cachedTextures("bubble", () => {
+    const target = createCanvas(32, 32);
+    if (!target) return null;
+    const { canvas, context } = target;
+    const film = context.createRadialGradient(16, 16, 7, 16, 16, 14);
+    film.addColorStop(0, "rgba(255,255,255,0.08)");
+    film.addColorStop(0.75, "rgba(255,255,255,0.35)");
+    film.addColorStop(0.92, "rgba(255,255,255,0.95)");
+    film.addColorStop(1, "rgba(255,255,255,0)");
+    context.fillStyle = film;
+    context.fillRect(0, 0, 32, 32);
+    context.fillStyle = "rgba(255,255,255,0.95)";
+    context.beginPath();
+    context.ellipse(11.5, 10.5, 3, 2, -0.7, 0, Math.PI * 2);
+    context.fill();
+    return canvas;
+  });
+
 export const WEATHER_PARTICLE_STYLES: Record<WeatherParticleEffect, WeatherParticleStyle> = {
   embers: {
     textures: glowTextures,
     colors: ["#ffe29a", "#ffb347", "#ff8a2b", "#ff5a1f"],
     endColor: "#b3200f",
     blendMode: "add",
-    size: [0.35, 0.9],
+    size: [0.22, 0.75],
     fall: [-70, -25],
     sway: [6, 22],
     swayFrequency: [0.6, 1.8],
@@ -275,7 +379,9 @@ export const WEATHER_PARTICLE_STYLES: Record<WeatherParticleEffect, WeatherParti
     life: [1.8, 4.5],
     flicker: 0.5,
     haze: { color: "#ff4a12", alpha: 0.08 },
-    densityScale: 1.1,
+    core: true,
+    veils: [{ color: "#4a2a22", alpha: 0.16, stretch: 3, speed: 0.4 }],
+    densityScale: 1.6,
   },
   ash: {
     textures: ashTextures,
@@ -288,8 +394,10 @@ export const WEATHER_PARTICLE_STYLES: Record<WeatherParticleEffect, WeatherParti
     spin: [-90, 90],
     tumble: [1, 3],
     alpha: [0.45, 0.85],
-    haze: { color: "#4a4440", alpha: 0.18 },
-    densityScale: 1,
+    haze: { color: "#4a4440", alpha: 0.12 },
+    veils: [{ color: "#3a3532", alpha: 0.2, stretch: 3.4, speed: 0.5 }],
+    near: 0.05,
+    densityScale: 1.8,
   },
   leaves: {
     textures: leafTextures,
@@ -303,7 +411,8 @@ export const WEATHER_PARTICLE_STYLES: Record<WeatherParticleEffect, WeatherParti
     spin: [-110, 110],
     tumble: [1.4, 3.8],
     alpha: [0.88, 1],
-    densityScale: 0.6,
+    near: 0.05,
+    densityScale: 1.3,
   },
   petals: {
     textures: petalTextures,
@@ -317,7 +426,8 @@ export const WEATHER_PARTICLE_STYLES: Record<WeatherParticleEffect, WeatherParti
     spin: [-140, 140],
     tumble: [1.8, 4.2],
     alpha: [0.85, 1],
-    densityScale: 0.5,
+    near: 0.06,
+    densityScale: 1.7,
   },
   fireflies: {
     textures: glowTextures,
@@ -330,42 +440,60 @@ export const WEATHER_PARTICLE_STYLES: Record<WeatherParticleEffect, WeatherParti
     alpha: [0.75, 1],
     pulse: [2, 5],
     wander: 22,
-    densityScale: 0.7,
+    core: true,
+    densityScale: 0.9,
   },
   spores: {
     textures: glowTextures,
     colors: ["#9affe0", "#7fd6ff", "#c9a6ff"],
     blendMode: "add",
-    size: [0.14, 0.4],
+    size: [0.22, 0.55],
     fall: [-16, -4],
     sway: [8, 24],
     swayFrequency: [0.2, 0.6],
-    alpha: [0.35, 0.8],
+    alpha: [0.55, 1],
     life: [4, 8],
     pulse: [3, 6],
     wander: 8,
-    densityScale: 0.6,
+    core: true,
+    densityScale: 1.6,
   },
   sand: {
     textures: sandTextures,
-    colors: ["#e3c48f", "#d1a868", "#c19155", "#f0d9a8"],
+    colors: ["#f6e3b8", "#c99a58", "#a87a42", "#fff0cf"],
     blendMode: "normal",
-    size: [0.8, 1.9],
+    size: [0.35, 1.25],
     fall: [-6, 22],
     drift: 320,
     sway: [2, 10],
     swayFrequency: [1, 3],
     alpha: [0.5, 0.95],
     alignToMotion: true,
-    haze: { color: "#c9a36a", alpha: 0.2 },
-    densityScale: 1.2,
+    haze: { color: "#d2ad74", alpha: 0.24 },
+    veils: [
+      { color: "#a87c48", alpha: 0.2, stretch: 8, speed: 0.45 },
+      { color: "#f3dfb2", alpha: 0.28, stretch: 5.5, speed: 0.8 },
+    ],
+    densityScale: 3.4,
+  },
+  bubbles: {
+    textures: bubbleTextures,
+    colors: ["#e6faff", "#c4efff", "#ffffff"],
+    blendMode: "normal",
+    size: [0.14, 0.6],
+    fall: [-78, -30],
+    sway: [4, 14],
+    swayFrequency: [0.6, 1.6],
+    alpha: [0.5, 0.9],
+    near: 0.04,
+    densityScale: 0.8,
   },
 };
 
 const REFERENCE_AREA = 1280 * 720;
 const MARGIN = 48;
 
-function toColorNumber(value: string | number) {
+export function toColorNumber(value: string | number) {
   if (typeof value === "number") return value;
   const hex = value.trim().replace("#", "");
   const full = hex.length === 3 ? hex.split("").map((char) => char + char).join("") : hex;
@@ -387,7 +515,13 @@ export class WeatherParticleField extends Container {
   readonly style: WeatherParticleStyle;
   private particles: WeatherParticle[] = [];
   private pool: Sprite[] = [];
+  private corePool: Sprite[] = [];
+  /** Under the particles: the haze and the veils */
+  private backdrop = new Container();
   private hazeGraphics = new Graphics();
+  private veils: TilingSprite[] = [];
+  /** Above the glows */
+  private cores?: Container;
   private hazeKey = "";
   private lastCameraX: number | undefined;
   private lastCameraY: number | undefined;
@@ -400,7 +534,21 @@ export class WeatherParticleField extends Container {
     super();
     this.style = WEATHER_PARTICLE_STYLES[effect];
     this.random = random;
-    this.addChild(this.hazeGraphics);
+    this.backdrop.addChild(this.hazeGraphics);
+    this.addChild(this.backdrop);
+    for (const veil of this.style.veils ?? []) {
+      const sprite = new TilingSprite({ texture: veilTextures()[0], width: 1, height: 1 });
+      sprite.tint = toColorNumber(veil.color);
+      // The wind draws the dust out
+      sprite.tileScale.set(veil.stretch, 1.5);
+      sprite.tilePosition.set(random() * VEIL_SIZE * veil.stretch, random() * VEIL_SIZE);
+      this.veils.push(sprite);
+      this.backdrop.addChild(sprite);
+    }
+    if (this.style.core) {
+      this.cores = new Container();
+      this.addChild(this.cores);
+    }
   }
 
   get particleCount() {
@@ -424,6 +572,7 @@ export class WeatherParticleField extends Container {
     const windStrength = params.windStrength ?? 0.2;
     const windSign = windDirection < 0 ? -1 : 1;
     const wind = windDirection * windStrength * 140 + (style.drift ?? 0) * windSign * (0.35 + windStrength);
+    this.moveVeils(width, height, params.haze ?? 1, wind * speed * seconds);
 
     for (const particle of this.particles) {
       if (style.wander) {
@@ -486,6 +635,18 @@ export class WeatherParticleField extends Container {
       .fill({ color: toColorNumber(haze.color), alpha: Math.min(1, haze.alpha * amount) });
   }
 
+  private moveVeils(width: number, height: number, amount: number, move: number) {
+    this.veils.forEach((sprite, index) => {
+      const veil = this.style.veils![index];
+      sprite.width = width;
+      sprite.height = height;
+      sprite.alpha = Math.min(0.85, Math.max(0, veil.alpha * amount));
+      sprite.visible = sprite.alpha > 0;
+      sprite.tilePosition.x += move * veil.speed;
+      sprite.tilePosition.y += Math.abs(move) * veil.speed * 0.04;
+    });
+  }
+
   private followCamera(cameraX: number, cameraY: number) {
     if (this.lastCameraX !== undefined && this.lastCameraY !== undefined) {
       const dx = cameraX - this.lastCameraX;
@@ -494,6 +655,10 @@ export class WeatherParticleField extends Container {
         for (const particle of this.particles) {
           particle.x -= dx * particle.depth;
           particle.y -= dy * particle.depth;
+        }
+        for (const veil of this.veils) {
+          veil.tilePosition.x -= dx;
+          veil.tilePosition.y -= dy;
         }
       }
     }
@@ -507,8 +672,16 @@ export class WeatherParticleField extends Container {
       sprite.anchor.set(0.5);
       sprite.blendMode = this.style.blendMode as any;
       sprite.visible = true;
-      this.addChild(sprite);
       const particle = { sprite } as WeatherParticle;
+      if (this.cores) {
+        // The cores stay above the glows
+        this.addChildAt(sprite, this.children.length - 1);
+        particle.core = this.corePool.pop() ?? new Sprite(coreTextures()[0]);
+        particle.core.anchor.set(0.5);
+        this.cores.addChild(particle.core);
+      } else {
+        this.addChild(sprite);
+      }
       this.resetParticle(particle, width, height, sizeScale, "anywhere");
       // spread lifetimes so the field does not pulse in sync
       particle.age = this.style.life ? this.random() * particle.life : 0;
@@ -519,6 +692,10 @@ export class WeatherParticleField extends Container {
       this.removeChild(particle.sprite);
       particle.sprite.visible = false;
       this.pool.push(particle.sprite);
+      if (particle.core) {
+        particle.core.removeFromParent();
+        this.corePool.push(particle.core);
+      }
     }
   }
 
@@ -534,8 +711,9 @@ export class WeatherParticleField extends Container {
     const range = (value: Range | undefined, fallback = 0) =>
       value ? value[0] + (value[1] - value[0]) * this.random() : fallback;
 
-    particle.sprite.texture = this.pick(textures);
-    particle.depth = 0.6 + this.random() * 0.65;
+    const near = style.near !== undefined && this.random() < style.near;
+    particle.sprite.texture = this.pick(near ? blurredTextures(this.effect, textures) : textures);
+    particle.depth = near ? 1.6 + this.random() * 0.5 : 0.6 + this.random() * 0.65;
     particle.x = -MARGIN + this.random() * (width + MARGIN * 2);
     particle.y =
       placement === "top"
@@ -547,6 +725,10 @@ export class WeatherParticleField extends Container {
     particle.vy = range(style.fall);
     particle.scale = range(style.size) * (0.7 + particle.depth * 0.45) * sizeScale;
     particle.baseAlpha = range(style.alpha) * (0.65 + particle.depth * 0.35);
+    if (near) {
+      particle.scale *= 1.7;
+      particle.baseAlpha *= 0.4;
+    }
     particle.color = this.pick(this.palette.length ? this.palette : style.colors.map(toColorNumber));
     particle.swayAmp = range(style.sway);
     particle.swayFreq = range(style.swayFrequency, 0.5);
@@ -609,6 +791,13 @@ export class WeatherParticleField extends Container {
       sprite.rotation += particle.spin * seconds;
       const flip = particle.tumble ? Math.cos(particle.tumblePhase) : 1;
       sprite.scale.set(particle.scale * flip, particle.scale);
+    }
+
+    if (particle.core) {
+      particle.core.position.copyFrom(sprite.position);
+      particle.core.scale.copyFrom(sprite.scale);
+      particle.core.alpha = sprite.alpha;
+      particle.core.tint = tint;
     }
   }
 

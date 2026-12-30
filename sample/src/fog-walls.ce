@@ -1,0 +1,82 @@
+<Canvas backgroundColor="#1b2430">
+  <Container sortableChildren={true}>
+    <Graphics draw={drawMap} />
+    @for (door of doors) {
+      <Rect x={door.x} y={door.y} width={32} height={32} color={door.color} />
+    }
+    <Rect x={612} y={108} width={24} height={24} color="#5ee7ff" fogVisibility={enemyVisibility} />
+    <Circle x={playerX} y={playerY} radius={9} color="#ffd166" />
+    <FogOfWar
+      mapWidth={mapWidth}
+      mapHeight={mapHeight}
+      tileSize={32}
+      renderScale={4}
+      updateHz={30}
+      edgeNoise={0.3}
+      visionSources={visionSources}
+      obstacleMap={isWall}
+      controller={fog}
+      colors={colors}
+      zIndex={10}
+    />
+    <Rect width={mapWidth} height={mapHeight} color="#ffffff" alpha={0.001} zIndex={11} pointermove={move} click={toggle} />
+    <Text text={label} x={10} y={492} size={14} color="#8fa7c1" zIndex={12} />
+  </Container>
+</Canvas>
+
+<script>
+  import { computed, signal } from 'canvasengine'
+  import { FogOfWar, createFogOfWarController } from '@canvasengine/presets'
+
+  const rows = [
+    '########################',
+    '#......#.......#.......#',
+    '#......#.......#.......#',
+    '#......D.......#.......#',
+    '#......#.......D.......#',
+    '#......#.......#.......#',
+    '####.###..#..#.#####.###',
+    '#.........#..#.........#',
+    '#......................#',
+    '#...##....#..#.....##..#',
+    '#...##....#..#.....##..#',
+    '#......................#',
+    '#...........#..........#',
+    '#..........#...........#',
+    '########################',
+  ]
+  const mapWidth = rows[0].length * 32
+  const mapHeight = rows.length * 32
+  const colors = { unknown: [0.03, 0.04, 0.08, 1], explored: [0, 0, 0, 0.6] }
+
+  const isOpen = signal(false)
+  const isWall = (tileX, tileY) => {
+    const tile = rows[tileY][tileX]
+    return tile === '#' || (tile === 'D' && !isOpen())
+  }
+
+  const doorColor = computed(() => (isOpen() ? '#5d4a35' : '#c08a4a'))
+  const doors = [{ x: 7 * 32, y: 3 * 32, color: doorColor }, { x: 15 * 32, y: 4 * 32, color: doorColor }]
+
+  const playerX = signal(150)
+  const playerY = signal(110)
+  const visionSources = computed(() => [{ x: playerX(), y: playerY(), radius: 330 }])
+  const move = (event) => {
+    const { x, y } = event.getLocalPosition(event.currentTarget)
+    if (isWall(Math.floor(x / 32), Math.floor(y / 32))) return
+    playerX.set(x)
+    playerY.set(y)
+  }
+  const toggle = () => isOpen.set(!isOpen())
+
+  const fog = createFogOfWarController()
+  const enemyVisibility = { controller: fog, point: { x: 624, y: 120 } }
+  const label = computed(() => `Move the mouse. Click to ${isOpen() ? 'close' : 'open'} the doors. Enemy: ${fog.stateAt(624, 120)}`)
+
+  const drawMap = (g) => {
+    g.rect(0, 0, mapWidth, mapHeight).fill('#5b7a57')
+    rows.forEach((row, y) => [...row].forEach((tile, x) => {
+      if (tile === '#') g.rect(x * 32, y * 32, 32, 32).fill('#9aa3b5').rect(x * 32 + 2, y * 32 + 2, 28, 28).fill('#808aa0')
+    }))
+  }
+</script>

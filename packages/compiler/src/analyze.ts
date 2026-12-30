@@ -2,9 +2,9 @@ import { parse } from "acorn";
 import type { CompileMetadata } from "./types";
 
 export const PRIMITIVE_COMPONENTS = new Set([
-  "Canvas", "Sprite", "Text", "Viewport", "Graphics", "Container", "Navigation",
+  "Canvas", "Sprite", "Gif", "Text", "BitmapText", "HTMLText", "Viewport", "Capture", "Graphics", "Container", "RenderLayer", "Navigation",
   "ImageMap", "NineSliceSprite", "Rect", "Circle", "Ellipse", "Triangle",
-  "TilingSprite", "Video", "Mesh", "Svg", "DOMContainer", "DOMElement",
+  "TilingSprite", "Particles", "Video", "Mesh", "Rope", "Card3D", "Svg", "DOMContainer", "DOMElement",
   "DOMSprite", "Button", "Joystick",
 ]);
 

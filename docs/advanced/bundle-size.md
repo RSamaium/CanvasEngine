@@ -7,11 +7,11 @@ JavaScript downloaded by three small games, compressed with gzip:
 
 | Game | Size |
 |------|------|
-| `Rect` and `Text` | 189 kB |
-| The same with `Weather` | 217 kB |
-| `Viewport`, a flex layout, `DOMContainer` and `Weather` | 291 kB |
+| `Rect` and `Text` | 206 kB |
+| The same with `Weather` | 236 kB |
+| `Viewport`, a flex layout, `DOMContainer` and `Weather` | 308 kB |
 
-About three quarters of the first one is PixiJS. The flex layout of the last one takes 59 kB.
+About three quarters of the first one is PixiJS. A `Sprite` adds 3 kB to it. The flex layout of the last one takes 59 kB.
 
 ## Keep it small
 

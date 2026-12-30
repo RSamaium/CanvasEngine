@@ -1,0 +1,54 @@
+<Canvas backgroundColor="#0b1020">
+  <Container>
+    <Particles texture={dot} count={count} create={spawn} update={move} blendMode="add" />
+    <Container x={24} y={20}>
+      <Text text={label} size={20} color="#ffffff" />
+      <Text text="Click to change the number of particles" y={30} size={14} color="#8fa7c1" />
+    </Container>
+    <Rect width={1200} height={700} alpha={0} color="#000000" click={next} cursor="pointer" />
+  </Container>
+</Canvas>
+
+<script>
+  import { computed, signal } from "canvasengine";
+  import { Texture } from "pixi.js";
+
+  const COUNTS = [5000, 20000, 1000];
+  const COLORS = [0xffd166, 0xff8c42, 0xff5f6d, 0x7fd0ff];
+  const count = signal(COUNTS[0]);
+  const label = computed(() => `${count()} particles`);
+  const next = () => count.update((value) => COUNTS[(COUNTS.indexOf(value) + 1) % COUNTS.length]);
+
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 32;
+  const context = canvas.getContext("2d");
+  const gradient = context.createRadialGradient(16, 16, 0, 16, 16, 16);
+  gradient.addColorStop(0, "rgba(255,255,255,1)");
+  gradient.addColorStop(1, "rgba(255,255,255,0)");
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, 32, 32);
+  const dot = Texture.from(canvas);
+
+  const spawn = (index) => {
+    const life = 1 + Math.random() * 3;
+    return {
+      x: 500,
+      y: 560,
+      speedX: (Math.random() - 0.5) * 260,
+      speedY: -220 - Math.random() * 320,
+      scale: 0.15 + Math.random() * 0.45,
+      tint: COLORS[index % COLORS.length],
+      life,
+      total: life,
+    };
+  };
+
+  const move = (particle, delta) => {
+    particle.speedY += 180 * delta;
+    particle.x += particle.speedX * delta;
+    particle.y += particle.speedY * delta;
+    particle.life -= delta;
+    particle.alpha = particle.life / particle.total;
+    return particle.life > 0;
+  };
+</script>

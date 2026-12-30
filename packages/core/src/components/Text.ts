@@ -1,12 +1,20 @@
 import type { PreparedText, PrepareOptions } from "@chenglou/pretext";
 import { Text as PixiText, TextStyle } from "pixi.js";
-import { createComponent, registerComponent, Element } from "../engine/reactive";
+import { createComponent, isElementFrozen, registerComponent, Element } from "../engine/reactive";
 import { DisplayObject } from "./DisplayObject";
 import { DisplayObjectProps, ObjectFit } from "./types/DisplayObject";
 import { Signal } from "@signe/reactive";
 import { on, isTrigger } from "../engine/trigger";
 import type { Howl } from "howler";
 import { howler, pretext, withLibrary } from "../engine/libraries";
+import { isGradient, isImageFill, toFill, type Fill } from "../utils/fills";
+import { letterFunction, LetterView, type LetterFunction, type Letters } from "../utils/letters";
+import type { SignalOrPrimitive } from "./types";
+
+export type { Letter, LetterEffect, LetterFunction, LetterOptions, Letters } from "../utils/letters";
+
+/** No pipe of Pixi has this name: the text itself is not drawn, only its letters. */
+const NOT_DRAWN = "canvasengine-letters";
 
 enum TextEffect {
   Typewriter = "typewriter",
@@ -14,8 +22,9 @@ enum TextEffect {
 
 export interface TextProps extends DisplayObjectProps {
   text?: string;
-  style?: Partial<TextStyle>;
-  color?: string;
+  style?: Partial<Omit<TextStyle, "fill">> & { fill?: any };
+  /** A color, a gradient or an image */
+  color?: SignalOrPrimitive<Fill>;
   size?: string | number;
   fontFamily?: string;
   typewriter?: {
@@ -29,6 +38,11 @@ export interface TextProps extends DisplayObjectProps {
       rate?: number;
     };
   };
+  /**
+   * Moves each letter: the name of an effect (`shake`, `wave`, `bounce`, `pulse`, `rainbow`), an object to set its strength, or
+   * your own function.
+   */
+  letters?: SignalOrPrimitive<Letters | null | undefined>;
   context?: any; // Ensure context is available, ideally typed from a base prop or injected
 }
 
@@ -65,6 +79,9 @@ class CanvasText extends DisplayObject(PixiText) {
   private pretextPrepared: PreparedText | null = null;
   private pretextPrepareKey: string = "";
   private measuredLayout: PretextMeasurement | null = null;
+  private letterEffect: LetterFunction | null = null;
+  private letterView: LetterView | null = null;
+  private letterTime = 0;
 
   /**
    * Called when the component is mounted to the scene graph.
@@ -97,10 +114,11 @@ class CanvasText extends DisplayObject(PixiText) {
       // Update layout after initializing typewriter
       this.updateLayout();
     }
-    this.subscriptionTick = tick.observable.subscribe(() => {
+    this.subscriptionTick = tick.observable.subscribe(({ value }: any) => {
       if (props.typewriter) {
         this.typewriterEffect();
       }
+      if (this.letterEffect && !isElementFrozen(element)) this.updateLetters((value?.deltaTime ?? 0) / 1000);
     });
   }
 
@@ -126,10 +144,18 @@ class CanvasText extends DisplayObject(PixiText) {
       this.updateLayout();
     }
     if (props.style) {
-      this.applyTextStyle(props.style);
+      const { fill } = props.style;
+      if (isGradient(fill) || isImageFill(fill)) {
+        const { fill: _fill, ...style } = props.style;
+        this.applyTextStyle(style);
+        this.setFill(this.getElement()?.props.style?.fill ?? fill);
+      } else {
+        this.applyTextStyle(props.style);
+      }
     }
     if (props.color) {
-      this.style.fill = props.color;
+      // A gradient can come with only the color which changed
+      this.setFill(this.getElement()?.props.color ?? props.color);
     }
     if (props.size) {
       this.style.fontSize = props.size;
@@ -141,6 +167,61 @@ class CanvasText extends DisplayObject(PixiText) {
     
     // Use the centralized layout update method
     this.updateLayout();
+    if ("letters" in props) this.setLetters();
+  }
+
+  /** The text keeps its size and its place in the layout; only its drawing is replaced by the one of its letters. */
+  private setLetters() {
+    // An object can come with only the value which changed
+    this.letterEffect = letterFunction(this.getElement()?.props.letters);
+    if (Boolean(this.letterEffect) === Boolean(this.letterView)) {
+      if (this.letterEffect) this.updateLetters(0);
+      return;
+    }
+    if (this.letterEffect) {
+      this.letterView = new LetterView(this as unknown as PixiText);
+      this.allowChildren = true;
+      this.addChild(this.letterView.root);
+      this.renderPipeId = NOT_DRAWN;
+      this.updateLetters(0);
+    } else {
+      this.removeLetters();
+      this.renderPipeId = "text";
+      this._didTextUpdate = true;
+    }
+    const group = this.renderGroup ?? this.parentRenderGroup;
+    if (group) group.structureDidChange = true;
+  }
+
+  private updateLetters(delta: number) {
+    if (!this.letterEffect || !this.letterView || this.destroyed) return;
+    this.letterTime += delta;
+    this.letterView.update(this.letterEffect, this.letterTime);
+  }
+
+  private removeLetters() {
+    this.letterView?.destroy();
+    this.letterView = null;
+    this.letterEffect = null;
+  }
+
+  onViewUpdate() {
+    if (this.renderPipeId !== NOT_DRAWN) {
+      super.onViewUpdate();
+      return;
+    }
+    // Not drawn: Pixi only has to measure it again
+    this._didViewChangeTick++;
+    this._boundsDirty = true;
+  }
+
+  private fillRequest = 0;
+
+  private setFill(color: any) {
+    const request = ++this.fillRequest;
+    this.style.fill = toFill(color, () => {
+      if (!this.destroyed && request === this.fillRequest) this.setFill(color);
+    }, "text");
   }
 
   get onCompleteCallback() {
@@ -202,7 +283,7 @@ class CanvasText extends DisplayObject(PixiText) {
     this.setMeasuredLayout(width, height);
   }
 
-  private applyTextStyle(style: Partial<TextStyle>) {
+  private applyTextStyle(style: any) {
     const assign = (this.style as TextStyle & { assign?: (values: any) => TextStyle }).assign;
     if (typeof assign === "function") {
       assign.call(this.style, style);
@@ -380,6 +461,7 @@ class CanvasText extends DisplayObject(PixiText) {
         this.subscriptionTick.unsubscribe();
       }
       this.cancelPretext?.();
+      this.removeLetters();
       // Clean up typewriter sound
       this.cancelSound?.();
       if (this.typewriterSound) {

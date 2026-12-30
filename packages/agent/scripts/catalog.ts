@@ -11,8 +11,8 @@ const packageDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".
 const entry = path.resolve(packageDir, "../core/src/index.ts");
 
 const COMPONENTS = [
-  "Canvas", "Container", "Sprite", "Text", "Rect", "Circle", "Ellipse", "Triangle", "Graphics", "Svg", "Mesh",
-  "TilingSprite", "NineSliceSprite", "Video", "Viewport", "Button", "Joystick", "Navigation", "FocusContainer",
+  "Canvas", "Container", "RenderLayer", "Sprite", "Gif", "Text", "BitmapText", "HTMLText", "Rect", "Circle", "Ellipse", "Triangle", "Graphics", "Svg", "Mesh", "Rope", "Card3D",
+  "TilingSprite", "Particles", "NineSliceSprite", "Video", "Viewport", "Capture", "Button", "Joystick", "Navigation", "FocusContainer",
 ];
 
 const program = ts.createProgram([entry], {

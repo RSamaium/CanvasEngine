@@ -140,7 +140,7 @@ export function DayNightCycle(options: DayNightCycleProps) {
     if (!target) return;
 
     filter = Filter.from({
-      gl: { vertex: vertexShader, fragment: fragmentShader },
+      gl: { name: "day-night", vertex: vertexShader, fragment: fragmentShader },
       resources: {
         dayNightUniforms: {
           uLights: { value: lightsData, type: "vec4<f32>", size: MAX_DAY_NIGHT_LIGHTS },

@@ -62,7 +62,27 @@ The Sound directive supports all Howler.js events:
 
 ## Reactive Usage
 
-You can control sound properties reactively using signals:
+Put a signal in the object to control one property. Only this property is applied to the sound when it changes:
+
+```html
+<Sprite sound={{ src: "exp.mp3", playing, volume }} image="exp.png" click={toggleSound} />
+
+<script>
+import { signal } from 'canvasengine'
+
+const playing = signal(false)
+const volume = signal(1)
+
+const toggleSound = () => {
+  playing.update(value => !value)
+}
+</script>
+```
+
+It works with `playing`, `volume`, `loop`, `mute`, `seek`, `rate`, and with `maxVolume` and `maxDistance` in `spatial`. The other
+properties, such as `src`, are read when the element is mounted.
+
+The whole object can also be a signal. All its properties are applied each time it changes:
 
 ```html
 <script>

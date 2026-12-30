@@ -1,21 +1,29 @@
+import { BitmapText } from "../components/BitmapText";
 import { Canvas } from "../components/Canvas";
+import { Capture } from "../components/Capture";
+import { Card3D } from "../components/Card3D";
 import { Container } from "../components/Container";
 import { DOMContainer } from "../components/DOMContainer";
 import { DOMElement } from "../components/DOMElement";
 import { DOMSprite } from "../components/DOMSprite";
 import { Navigation } from "../components/FocusContainer";
+import { Gif } from "../components/Gif";
 import { Graphics } from "../components/Graphic";
+import { HTMLText } from "../components/HTMLText";
 import { Mesh } from "../components/Mesh";
 import { NineSliceSprite } from "../components/NineSliceSprite";
 import { ParticlesEmitter } from "../components/ParticleEmitter";
+import { Particles } from "../components/Particles";
+import { RenderLayer } from "../components/RenderLayer";
+import { Rope } from "../components/Rope";
 import { Sprite } from "../components/Sprite";
 import { Text } from "../components/Text";
 import { TilingSprite } from "../components/TilingSprite";
 import { Viewport } from "../components/Viewport";
 
 const ALL = {
-  Canvas, Container, DOMContainer, DOMElement, DOMSprite, Navigation, Graphics, Mesh, NineSliceSprite,
-  ParticlesEmitter, Sprite, Text, TilingSprite, Viewport,
+  BitmapText, Canvas, Capture, Card3D, Container, DOMContainer, DOMElement, DOMSprite, Gif, Graphics, HTMLText, Mesh,
+  Navigation, NineSliceSprite, Particles, ParticlesEmitter, RenderLayer, Rope, Sprite, Text, TilingSprite, Viewport,
 };
 
 /**

@@ -1,3 +1,4 @@
+import type { AccessibleProps } from "../directives/Accessible";
 import { effect, signal, computed, isSignal, Signal } from "@signe/reactive";
 import { FederatedPointerEvent } from "pixi.js";
 import { h } from "../engine/signal";
@@ -97,6 +98,8 @@ export interface ButtonProps {
   children?: Element[];
   /** Focus index for the button */
   tabindex?: number | Signal<number>;
+  /** Gives the button to the keyboard and to the screen readers. The title is `text` by default. */
+  accessible?: AccessibleProps;
 }
 
 /**
@@ -385,6 +388,16 @@ export function Button(props: ButtonProps) {
     ];
   };
 
+  const read = (value: any) => (isSignal(value) ? value() : value);
+  const accessible = computed(() => {
+    const value = read(props.accessible);
+    if (!value) return false;
+    const options: any = { title: text(), disabled: disabled() };
+    if (typeof value === "string") options.title = value;
+    else if (typeof value === "object") for (const key in value) options[key] = read(value[key]);
+    return options;
+  });
+
   // Return Container with h() children
   return h(Container, {
     display: "flex",
@@ -398,6 +411,7 @@ export function Button(props: ButtonProps) {
     visible: props.visible,
     cursor: props.cursor || "pointer",
     tabindex: props.tabindex,
+    ...(props.accessible === undefined ? {} : { accessible }),
     ...eventHandlers
   }, [
     getBackgroundElement(),

@@ -26,6 +26,9 @@
 | clip           | object              | Rectangular mask used to keep or hide part of the object.                   |
 | occlusion      | object              | Low-alpha redraw of the covered part when this object passes behind obstacles. |
 | afterimage     | object              | Fading copies left behind a moving sprite (dash, haste). See the Afterimage directive. |
+| layer          | string              | Name of the [RenderLayer](/components/render-layer) where the object is drawn. It keeps its parent. |
+| captureAs      | string              | Name of the object for [Capture](/components/capture) and `captureImage`.          |
+| accessible     | boolean/string/object | Gives the object to the keyboard and to screen readers. See [Accessibility](/concepts/accessibility). |
 
 ## Layout Properties
 

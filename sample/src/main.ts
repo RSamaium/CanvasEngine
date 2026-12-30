@@ -36,10 +36,13 @@ for (const example of EXAMPLES) {
   list?.append(link)
 }
 
+// `&renderer=webgpu` shows any sample with another renderer
+const preference = new URLSearchParams(window.location.search).get('renderer') as 'webgl' | 'webgpu' | null
+
 activeExample.load().then(({ default: App }) =>
-  bootstrapCanvas(document.getElementById('root'), App),
-).then(() => {
-  console.log(`CanvasEngine sample initialized: ${activeExample.slug}`)
+  bootstrapCanvas(document.getElementById('root'), App, preference ? { preference } : undefined),
+).then(({ app }) => {
+  console.log(`CanvasEngine sample initialized: ${activeExample.slug} (${app.renderer.name})`)
 }).catch((error) => {
   console.error(`Unable to load CanvasEngine sample: ${activeExample.slug}`, error)
 })
