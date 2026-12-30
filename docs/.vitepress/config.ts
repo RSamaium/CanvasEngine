@@ -63,6 +63,10 @@ const guideMenu = [
       {
         text: "Styling",
         link: "/concepts/styling",
+      },
+      {
+        text: "Accessibility",
+        link: "/concepts/accessibility",
       }
     ],
   },

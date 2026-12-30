@@ -7,6 +7,8 @@ export abstract class Directive {
     abstract onInit(element:  Element<any>);
     abstract onMount(element: Element<any>);
     abstract onUpdate(props: any, element: Element<any>);
+    /** A signal inside the object given to the directive has changed. `element.props` already has its value. */
+    onNestedUpdate?(element: Element<any>): void;
 }
 
 export function registerDirective(name: string, directive: any) {

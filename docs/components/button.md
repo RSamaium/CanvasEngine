@@ -32,6 +32,7 @@ The Button component provides an interactive button with visual feedback for dif
 | `shape` | `'rect' \| 'circle' \| 'ellipse'` | `'rect'` | Shape of the button background |
 | `background` | `Element \| ComponentFunction` | - | Custom background component or element (replaces default background if provided) |
 | `children` | `Element[]` | - | Custom children components for button content (takes priority over `text` if provided) |
+| `accessible` | `boolean \| string \| object` | - | Gives the button to the keyboard and to screen readers, with `text` as its title. See [Accessibility](/concepts/accessibility) |
 
 ## Events
 

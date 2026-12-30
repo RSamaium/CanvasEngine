@@ -111,6 +111,11 @@ export const bootstrapCanvas = async (rootElement: HTMLElement | null, canvas: C
     autoStart: false,
     antialias: true,
     ...appOptions,
+    // The tags of the `accessible` elements stay when the mouse moves
+    accessibilityOptions: {
+      deactivateOnMouseMove: false,
+      ...(appOptions as Partial<ApplicationOptions>).accessibilityOptions,
+    },
     layout: {
       throttle: 0,
       ...(layoutOptions ?? {}),

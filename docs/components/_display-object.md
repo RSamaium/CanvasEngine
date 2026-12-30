@@ -26,6 +26,7 @@
 | clip           | object              | Rectangular mask used to keep or hide part of the object.                   |
 | occlusion      | object              | Low-alpha redraw of the covered part when this object passes behind obstacles. |
 | afterimage     | object              | Fading copies left behind a moving sprite (dash, haste). See the Afterimage directive. |
+| accessible     | boolean/string/object | Gives the object to the keyboard and to screen readers. See [Accessibility](/concepts/accessibility). |
 
 ## Layout Properties
 

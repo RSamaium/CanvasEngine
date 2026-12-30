@@ -1,3 +1,4 @@
+import type { AccessibleProps } from "../../directives/Accessible";
 import * as PIXI from "pixi.js";
 import { SignalOrPrimitive } from ".";
 import { DragProps } from "../../directives/Drag";
@@ -111,6 +112,8 @@ export interface DisplayObjectProps {
     clip?: ClipProps;
     occlusion?: OcclusionProps;
     afterimage?: AfterimageProps;
+    /** Gives the element to the keyboard and to the screen readers */
+    accessible?: AccessibleProps;
 
     // Events
     click?: PIXI.FederatedEventHandler;

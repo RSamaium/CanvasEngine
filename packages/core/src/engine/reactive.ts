@@ -778,6 +778,8 @@ function bindElementProps(element: Element, props: Props) {
           if (element.directives[key]) {
             element.directives[key].onUpdate?.(value, element);
           }
+          // A signal in the object given to a directive: `accessible={{ title }}`
+          if (path) element.directives[path.split(".")[0]]?.onNestedUpdate?.(element);
           if (key == "tick") {
             return
           }
