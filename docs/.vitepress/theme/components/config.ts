@@ -27,6 +27,7 @@ export const dependencyConfig = {
     "Canvas",
     "Sprite", 
     "Text",
+    "HTMLText",
     "Viewport",
     "Graphics",
     "Container",
