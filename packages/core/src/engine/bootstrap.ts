@@ -5,6 +5,7 @@ import { useProps } from '../hooks/useProps';
 import { configureTeardown, registerAllComponents, registerComponent, type TeardownOptions } from './reactive';
 import { installLayoutIdlePatch } from './layoutIdlePatch';
 import { installLayoutVisibilityPatch } from './layoutVisibilityPatch';
+import { createApplication } from './webgpu';
 import { ensureYoga } from './yoga';
 
 // Import all components to ensure they are registered
@@ -28,6 +29,7 @@ import '../components/ParticleEmitter';
  * 
  * @property components - Optional mapping of component names to their classes (can include mocks for testing)
  * @property autoRegister - If true (default), registers all default components before applying custom components. If false, only registers the specified components.
+ * @property preference - `'webgl'` (default) or `'webgpu'`. WebGL is used when WebGPU is not available.
  * @property teardown - How removed element trees are destroyed, see `configureTeardown`.
  * `{ deferred: true }` spreads the destruction of a replaced scene over several frames.
  */
@@ -105,7 +107,6 @@ export const bootstrapCanvas = async (rootElement: HTMLElement | null, canvas: C
     registerAllComponents();
   }
   
-  const app = new Application();
   const initOptions = {
     resizeTo: rootElement,
     autoStart: false,
@@ -116,7 +117,7 @@ export const bootstrapCanvas = async (rootElement: HTMLElement | null, canvas: C
       ...(layoutOptions ?? {}),
     },
   } as unknown as Partial<ApplicationOptions>;
-  await app.init(initOptions);
+  const app = await createApplication(initOptions);
 
   const renderCanvasElement = (canvasElement: any) => {
     if (canvasElement.tag != 'Canvas') {
