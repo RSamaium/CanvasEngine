@@ -111,6 +111,10 @@ const guideMenu = [
         link: "/components/tiling-sprite",
       },
       {
+        text: "Particles",
+        link: "/components/particles",
+      },
+      {
         text: "Video",
         link: "/components/video",
       },
