@@ -476,6 +476,7 @@
    "justifyContent": "JustifyContent",
    "layer": "string | Signal<string | undefined> | AnimatedSignal<string | undefined>",
    "left": "Size",
+   "letters": "Letters | Signal<Letters | null | undefined> | AnimatedSignal<Letters | null | undefined>",
    "margin": "EdgeSizeValue",
    "maxHeight": "Size",
    "maxWidth": "Size",

@@ -1,0 +1,33 @@
+<Canvas backgroundColor="#171426">
+  <Container>
+    @for (row of rows) {
+      <Text text={row.name} x={40} y={row.y} size={14} color="#8d84b5" />
+      <Text text="The dragon is awake, Vava!" x={170} y={row.y - 14} size={34} color="#ffffff" letters={row.letters} fontFamily="Georgia" />
+    }
+    <Text text="typewriter" x={40} y={444} size={14} color="#8d84b5" />
+    <Text
+      text="Who is there? I can hear you in the dark, and I am not afraid of you."
+      x={170}
+      y={430}
+      style={{ wordWrap: true, wordWrapWidth: 560, align: "center", fontSize: 28, fill: "#ffd166", stroke: { color: "#5b2a86", width: 5 } }}
+      typewriter={{ speed: 1 }}
+      letters="shake"
+    />
+  </Container>
+</Canvas>
+
+<script>
+  const swing = (letter, index, time) => {
+    letter.rotation = Math.sin(time * 4 + index) * 0.25;
+    letter.alpha = 0.6 + Math.sin(time * 3 + index) * 0.4;
+  };
+  const rows = [
+    { name: "none", letters: null },
+    { name: "shake", letters: "shake" },
+    { name: "wave", letters: { effect: "wave", amplitude: 6 } },
+    { name: "bounce", letters: "bounce" },
+    { name: "pulse", letters: "pulse" },
+    { name: "rainbow", letters: "rainbow" },
+    { name: "function", letters: swing },
+  ].map((row, index) => ({ ...row, y: 40 + index * 54 }));
+</script>
