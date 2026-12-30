@@ -1,6 +1,7 @@
 {
-  "basic": 282,
-  "weather": 311,
-  "full": 311,
-  "by-name": 369
+  "basic": 275,
+  "weather": 304,
+  "full": 304,
+  "await": 305,
+  "by-name": 362
 }

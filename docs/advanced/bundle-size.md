@@ -7,9 +7,9 @@ JavaScript downloaded by three small games, compressed with gzip:
 
 | Game | Size |
 |------|------|
-| `Rect` and `Text` | 279 kB |
-| The same with `Weather` | 308 kB |
-| `Viewport`, a flex layout, `DOMContainer` and `Weather` | 308 kB |
+| `Rect` and `Text` | 272 kB |
+| The same with `Weather` | 300 kB |
+| `Viewport`, a flex layout, `DOMContainer` and `Weather` | 301 kB |
 
 More than half of it is PixiJS.
 
@@ -23,6 +23,9 @@ More than half of it is PixiJS.
 bootstrapCanvas(root, App, { enableLayout: false })
 ```
 
+- Import PixiJS by name too: `import { Sprite } from 'pixi.js'`, or `import * as PIXI` with `PIXI.Sprite`. When the whole `PIXI` object is
+  given to something else, as in `window.PIXI = PIXI`, the game contains all of PixiJS (about 85 kB more).
+- Do not import `WebGLRenderer`, `WebGPURenderer` or `CanvasRenderer`: PixiJS loads the right one by itself.
 - Load a scene which is not needed at the start with `import()`.
 
 ## Components by name
