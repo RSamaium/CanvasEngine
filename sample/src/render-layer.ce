@@ -1,0 +1,38 @@
+<Canvas backgroundColor="#1d2b24">
+  <Viewport worldWidth={1000} worldHeight={600} clamp={{ direction: "all" }}>
+    <Container sortableChildren={true}>
+      @for (hero of heroes) {
+        <Container x={hero.x} y={hero.y}>
+          <Circle radius={22} color={hero.color} />
+          <Text text={hero.name} layer={layer} x={-22} y={-52} size={18} color="#ffffff" />
+        </Container>
+      }
+      <Rect x={0} y={150} width={1000} height={90} color="#6b4a2f" alpha={0.96} />
+      <Rect x={0} y={340} width={1000} height={90} color="#6b4a2f" alpha={0.96} />
+    </Container>
+    <RenderLayer name="labels" />
+  </Viewport>
+  <Container>
+    <Text text={help} x={24} y={20} size={16} color="#b9d6c6" />
+  </Container>
+</Canvas>
+
+<script>
+  import { computed, signal, tick } from "canvasengine";
+
+  const layer = signal("labels");
+  const help = computed(() => layer() ? "The names are drawn above the roofs" : "Without a layer, the roofs hide the names");
+  const heroes = ["Alex", "Sam", "Nour", "Kim", "Lou"].map((name, index) => ({
+    name,
+    color: ["#ff6b6b", "#4ecdc4", "#ffe66d", "#c792ea", "#82aaff"][index],
+    x: 140 + index * 180,
+    y: signal(200),
+  }));
+
+  let time = 0;
+  tick(({ deltaTime }) => {
+    time += deltaTime / 1000;
+    heroes.forEach((hero, index) => hero.y.set(290 + Math.sin(time + index) * 130));
+    layer.set(time % 8 < 5 ? "labels" : undefined);
+  });
+</script>

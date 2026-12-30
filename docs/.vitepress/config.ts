@@ -79,6 +79,10 @@ const guideMenu = [
         link: "/components/container",
       },
       {
+        text: "RenderLayer",
+        link: "/components/render-layer",
+      },
+      {
         text: "Graphics",
         link: "/components/graphic",
       },

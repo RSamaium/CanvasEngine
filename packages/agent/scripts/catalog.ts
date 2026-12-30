@@ -11,7 +11,7 @@ const packageDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".
 const entry = path.resolve(packageDir, "../core/src/index.ts");
 
 const COMPONENTS = [
-  "Canvas", "Container", "Sprite", "Text", "Rect", "Circle", "Ellipse", "Triangle", "Graphics", "Svg", "Mesh",
+  "Canvas", "Container", "RenderLayer", "Sprite", "Text", "Rect", "Circle", "Ellipse", "Triangle", "Graphics", "Svg", "Mesh",
   "TilingSprite", "NineSliceSprite", "Video", "Viewport", "Button", "Joystick", "Navigation", "FocusContainer",
 ];
 

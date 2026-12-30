@@ -1,5 +1,6 @@
 export { Canvas } from './Canvas'
 export { Container, type ContainerProps } from './Container'
+export { RenderLayer, type RenderLayerProps } from './RenderLayer'
 export { Graphics, Rect, Circle, Ellipse, Triangle, Svg } from './Graphic'
 export { Mesh } from './Mesh'
 export { Scene } from './Scene'
