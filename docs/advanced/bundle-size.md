@@ -7,9 +7,9 @@ JavaScript downloaded by three small games, compressed with gzip:
 
 | Game | Size |
 |------|------|
-| `Rect` and `Text` | 272 kB |
-| The same with `Weather` | 300 kB |
-| `Viewport`, a flex layout, `DOMContainer` and `Weather` | 301 kB |
+| `Rect` and `Text` | 247 kB |
+| The same with `Weather` | 276 kB |
+| `Viewport`, a flex layout, `DOMContainer` and `Weather` | 290 kB |
 
 More than half of it is PixiJS.
 
@@ -27,6 +27,18 @@ bootstrapCanvas(root, App, { enableLayout: false })
   given to something else, as in `window.PIXI = PIXI`, the game contains all of PixiJS (about 85 kB more).
 - Do not import `WebGLRenderer`, `WebGPURenderer` or `CanvasRenderer`: PixiJS loads the right one by itself.
 - Load a scene which is not needed at the start with `import()`.
+
+## Loaded when needed
+
+The browser downloads these libraries the first time an element needs them:
+
+| Library | Size | Needed by |
+|---------|------|-----------|
+| howler | 10 kB | a `sound`, the sound of an animation or of a `typewriter` |
+| joypad.js | 2 kB | `controls` |
+| pretext | 14 kB | a `Text` with `wordWrap` |
+
+Until pretext is there, PixiJS measures the text. The height may change by a few pixels when it arrives.
 
 ## Components by name
 

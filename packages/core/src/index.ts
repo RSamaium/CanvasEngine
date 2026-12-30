@@ -1,7 +1,7 @@
 
 export * from './directives'
 export * from '@signe/reactive'
-export { Howler } from 'howler'
+export { Howler, Howl } from './engine/howler'
 export * from './components'
 export * from './engine/reactive'
 export { registerAllComponents } from './engine/registerAll'
@@ -20,4 +20,3 @@ export * from './utils/tabindex'
 export * from './components/DisplayObject'
 export { isObservable } from 'rxjs'
 export * as Utils from './engine/utils'
-export * as Howl from 'howler'

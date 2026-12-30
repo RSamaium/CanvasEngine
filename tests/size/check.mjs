@@ -30,7 +30,7 @@ for (const [index, game] of games.entries()) {
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => message.type() === "error" && !/404/.test(message.text()) && errors.push(message.text()));
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
-  await page.waitForFunction(() => window.started, null, { timeout: 20000 }).catch(() => errors.push("the game did not start"));
+  await page.waitForFunction(() => window.started, null, { timeout: 10000 }).catch(() => errors.push("the game did not start"));
   await page.evaluate(() => window.started).catch((error) => errors.push(error.message));
   await page.waitForTimeout(1000);
   await page.screenshot({ path: path.join(folders[index], "screenshot.png") });
@@ -39,12 +39,12 @@ for (const [index, game] of games.entries()) {
 
   const total = Math.round(downloaded.reduce((sum, { size }) => sum + size, 0) / 100) / 10;
   if (update) limits[game] = Math.ceil(total + 3);
-  const tooHeavy = !(total <= limits[game]);
+  const tooHeavy = !update && !(total <= limits[game]);
   failed ||= tooHeavy || errors.length > 0;
   console.log(`${tooHeavy || errors.length ? "✗" : "✓"} ${game}: ${total} kB downloaded (gzip), limit ${limits[game]} kB, ${downloaded.length} files`);
   if (process.argv.includes("--files")) downloaded.sort((a, b) => b.size - a.size).forEach(({ name, size }) => console.log(`    ${(size / 1000).toFixed(1).padStart(6)} ${name}`));
   errors.forEach((error) => console.log(`    error: ${error}`));
 }
 await browser.close();
-if (update) fs.writeFileSync(limitsFile, `${JSON.stringify(limits, null, 2)}\n`);
+if (update && !failed) fs.writeFileSync(limitsFile, `${JSON.stringify(limits, null, 2)}\n`);
 process.exit(failed ? 1 : 0);

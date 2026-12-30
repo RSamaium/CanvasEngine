@@ -1,4 +1,4 @@
-import { Howl } from 'howler';
+import { howler, withLibrary } from "../engine/libraries";
 import { computed, effect, isSignal, Signal } from "@signe/reactive";
 import {
   Application,
@@ -618,12 +618,14 @@ export class CanvasSprite extends DisplayObject(PixiSprite) {
     const sound = this.currentAnimation.data.sound;
 
     if (sound) {
-      new Howl({
-        src: sound,
-        autoplay: true,
-        loop: false,
-        volume: 1,
-      })
+      withLibrary(howler, "The sound library", ({ Howl }) => {
+        new Howl({
+          src: sound,
+          autoplay: true,
+          loop: false,
+          volume: 1,
+        });
+      });
     }
 
     // Updates immediately to avoid flickering
