@@ -139,6 +139,10 @@ const guideMenu = [
         link: "/components/mesh",
       },
       {
+        text: "Rope",
+        link: "/components/rope",
+      },
+      {
         text: "DOMContainer",
         link: "/components/dom-container",
       },

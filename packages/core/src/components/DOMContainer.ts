@@ -132,6 +132,7 @@ export class CanvasDOMContainer extends DisplayObject(PixiDOMContainer) {
     "Triangle",
     "Svg",
     "Mesh",
+    "Rope",
     "Scene",
     "ParticlesEmitter",
     "Sprite",
