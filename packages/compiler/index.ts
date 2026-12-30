@@ -266,9 +266,12 @@ function applyCanvasEngineManualChunks(
   config.build[key] ??= {};
 
   const output = config.build[key].output;
+  // The entry of a library keeps its exact exports, which Rolldown refuses with the groups below
+  const signatures = config.build[key].preserveEntrySignatures;
+  const keepsExports = signatures === undefined ? !!config.build.lib : signatures !== false && signatures !== "allow-extension";
   const applyToOutput = (outputOptions: any = {}) => {
     if (outputOptions.codeSplitting !== undefined || outputOptions.advancedChunks) return outputOptions;
-    if (isRolldown && !outputOptions.manualChunks) {
+    if (isRolldown && !outputOptions.manualChunks && !keepsExports) {
       return {
         ...outputOptions,
         codeSplitting: {
