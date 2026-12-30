@@ -40,6 +40,7 @@ export const dependencyConfig = {
     "svg",
     "Video",
     "Mesh",
+    "Rope",
     "Svg",
     "DOMContainer",
     "DOMElement",
