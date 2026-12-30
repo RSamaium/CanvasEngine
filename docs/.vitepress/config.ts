@@ -63,13 +63,13 @@ const guideMenu = [
       {
         text: "Styling",
         link: "/concepts/styling",
-      }
-    ],
-  },
+      },
       {
         text: "Gradients and patterns",
         link: "/concepts/fills",
-      },
+      }
+    ],
+  },
   {
     text: "Components",
     collapsed: false,
