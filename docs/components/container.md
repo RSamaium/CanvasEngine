@@ -105,7 +105,7 @@ Numeric dimensions supplied by signals can start at zero and update after mount;
 A panel with hundreds of elements which rarely change can be drawn once in a texture, then shown as one image:
 
 ```html
-<Container cacheAsTexture>
+<Container cacheAsTexture={true}>
   <Inventory />
 </Container>
 ```
