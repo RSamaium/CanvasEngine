@@ -113,6 +113,8 @@ export interface DisplayObjectProps {
     afterimage?: AfterimageProps;
     /** Name of the `RenderLayer` where this element is drawn. It keeps the position, scale and opacity of its parent. */
     layer?: SignalOrPrimitive<string | undefined>;
+    /** Name of this element for `<Capture of="name" />` and `captureImage('name')`. */
+    captureAs?: SignalOrPrimitive<string | undefined>;
 
     // Events
     click?: PIXI.FederatedEventHandler;

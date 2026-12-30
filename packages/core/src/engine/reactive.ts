@@ -122,6 +122,7 @@ const DOM_UNSUPPORTED_TAGS = new Set([
   "TilingSprite",
   "Particles",
   "Viewport",
+  "Capture",
   "NineSliceSprite",
   "Button",
   "Joystick",

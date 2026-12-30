@@ -29,6 +29,7 @@ export const dependencyConfig = {
     "Text",
     "BitmapText",
     "Viewport",
+    "Capture",
     "Graphics",
     "Container",
     "RenderLayer",

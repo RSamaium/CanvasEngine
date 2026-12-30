@@ -49,6 +49,7 @@ export const EXAMPLES: ExampleDefinition[] = [
   { slug: 'cache-as-texture', title: 'Cache as Texture', load: () => import('./cache-as-texture.ce') },
   { slug: 'particles', title: 'Particles', load: () => import('./particles.ce') },
   { slug: 'text-letters', title: 'Text Letters', load: () => import('./text-letters.ce') },
+  { slug: 'capture', title: 'Capture', load: () => import('./capture.ce') },
   { slug: 'dom-sprite', title: 'DOM Sprite', load: () => import('./test.ce') },
   { slug: 'tiled', title: 'Tiled Map', load: () => import('./tiled.ce') },
   { slug: 'weather', title: 'Weather · Preset Lab', load: () => import('./weather.ce') },
