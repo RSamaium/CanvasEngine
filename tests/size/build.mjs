@@ -17,7 +17,7 @@ for (const [folder, name] of [["core", "canvasengine"], ["presets", "@canvasengi
 }
 
 // "await" is the "full" game, started by `main-await.ts`
-export const games = ["basic", "weather", "full", "await"];
+export const games = ["basic", "weather", "full", "await", "by-name"];
 
 export async function buildGame(game) {
   await build({
