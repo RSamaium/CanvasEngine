@@ -99,17 +99,163 @@ export function withCanvasEngineManualChunks(
   };
 }
 
-function applyCanvasEngineManualChunks(config: any): void {
+type GetModuleInfo = (id: string) =>
+  | {
+      isEntry?: boolean;
+      code?: string | null;
+      exports?: readonly string[] | null;
+      importers?: readonly string[];
+      dynamicImporters?: readonly string[];
+    }
+  | null
+  | undefined;
+
+/** The names a module takes from `pixi.js`, or "all" when they are not known. */
+export function pixiNames(code: string): string[] | "all" {
+  const names: string[] = [];
+  for (const [statement, clause] of code.matchAll(/\b(?:import|export)\b([^;"'()]*?)from\s*["']pixi\.js["']/g)) {
+    const namespace = /\*\s*as\s+([\w$]+)/.exec(clause)?.[1];
+    if (clause.includes("*") && (!namespace || statement.startsWith("export"))) return "all";
+    if (namespace) {
+      // `PIXI.Sprite` tells the name, `PIXI[name]` or `use(PIXI)` do not
+      const name = namespace.replace(/\$/g, "\\$");
+      const rest = code.replace(statement, "");
+      for (const [, member] of rest.matchAll(new RegExp(`(?<![\\w$.])${name}(?![\\w$])(?:\\s*\\??\\.\\s*([\\w$]+))?`, "g"))) {
+        if (!member) return "all";
+        names.push(member);
+      }
+    }
+    const list = /\{([^}]*)\}/.exec(clause)?.[1] ?? "";
+    names.push(...list.split(",").map((name) => name.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0]).filter(Boolean));
+  }
+  return names;
+}
+
+/** The files which only export the rest of PixiJS: being there does not tell that a module is used. */
+const isPixiIndex = (id: string) => /\/pixi\.js\/lib\/(?:rendering\/)?index\.mjs$/.test(normalizeModuleId(id));
+
+/** The renderers PixiJS loads with an `import()`, once it knows what the browser can do. */
+const RENDERERS: [RegExp, string][] = [
+  [/\/pixi\.js\/lib\/rendering\/renderers\/gl\/WebGLRenderer\.mjs$/, "pixi-webgl"],
+  [/\/pixi\.js\/lib\/rendering\/renderers\/gpu\/WebGPURenderer\.mjs$/, "pixi-webgpu"],
+  [/\/pixi\.js\/lib\/rendering\/renderers\/canvas\/CanvasRenderer\.mjs$/, "pixi-canvas"],
+];
+
+/**
+ * Chooses the chunks of a production build:
+ * - `pixi-webgl`, `pixi-webgpu` and `pixi-canvas`: what only one renderer needs. A game downloads the one it uses.
+ * - `pixi`: the rest of PixiJS and its libraries. It must not import another chunk of the game: PixiJS registers its
+ *   extensions when its modules are evaluated, and a cycle makes it fail with "Invalid extension type".
+ * - `canvasengine`: CanvasEngine and its libraries, without the parts it loads with an `import()`.
+ */
+export function createRuntimeChunks() {
+  const chunks = new Map<string, string | undefined>();
+  const start = new Map<string, boolean>();
+  let imported: Set<string> | "all" | undefined;
+
+  /** Whether the game, or a library, imports the module by its name from `pixi.js`. */
+  const isImportedByName = (id: string, getModuleInfo: GetModuleInfo) => {
+    const info = getModuleInfo(id);
+    const indexes = info?.importers?.filter(isPixiIndex) ?? [];
+    if (!indexes.length) return false;
+    if (!imported) {
+      const importers = new Set(indexes.flatMap((index) => [index, ...(getModuleInfo(index)?.importers ?? [])]));
+      const names = [...importers]
+        .filter((importer) => !isPixiIndex(importer))
+        .map((importer) => pixiNames(getModuleInfo(importer)?.code ?? ""));
+      imported = names.includes("all") ? "all" : new Set((names as string[][]).flat());
+    }
+    return imported === "all" || !!info?.exports?.some((name) => (imported as Set<string>).has(name));
+  };
+
+  /** Goes up the static imports from a module, until `stop` answers true. */
+  const climb = (id: string, getModuleInfo: GetModuleInfo, stop: (id: string, importers: readonly string[]) => boolean) => {
+    const visited = new Set([id]);
+    const queue = [id];
+    while (queue.length) {
+      const current = queue.pop()!;
+      const importers = (getModuleInfo(current)?.importers ?? []).filter((importer) => !isPixiIndex(importer));
+      if (stop(current, importers)) return true;
+      for (const importer of importers) {
+        if (visited.has(importer)) continue;
+        visited.add(importer);
+        queue.push(importer);
+      }
+    }
+    return false;
+  };
+
+  /** The chunk of the only renderer which needs a module of PixiJS, or `pixi`. */
+  const pixiChunk = (id: string, getModuleInfo: GetModuleInfo) => {
+    const renderers = new Set<string>();
+    const isShared = climb(id, getModuleInfo, (current, importers) => {
+      if (isImportedByName(current, getModuleInfo)) return true;
+      const renderer = RENDERERS.find(([path]) => path.test(normalizeModuleId(current)))?.[1];
+      if (renderer) renderers.add(renderer);
+      return renderers.size > 1 || (!renderer && !importers.length);
+    });
+    return isShared ? "pixi" : [...renderers][0] ?? "pixi";
+  };
+
+  const isLoadedAtStart = (id: string, getModuleInfo: GetModuleInfo) => {
+    let found = start.get(id);
+    if (found === undefined) {
+      found = climb(id, getModuleInfo, (current, importers) => {
+        const info = getModuleInfo(current);
+        return start.get(current) === true || !!info?.isEntry || (!importers.length && !info?.dynamicImporters?.length);
+      });
+      start.set(id, found);
+    }
+    return found;
+  };
+
+  return {
+    name(id: string, context: { getModuleInfo: GetModuleInfo }): string | undefined {
+      if (chunks.has(id)) return chunks.get(id);
+      const getModuleInfo: GetModuleInfo = (moduleId) => context.getModuleInfo(moduleId);
+      const isPartOf = (name: string) => climb(id, getModuleInfo, (current) => canvasengineManualChunks(current) === name);
+      let chunk: string | undefined;
+      if (isPartOf("pixi")) chunk = pixiChunk(id, getModuleInfo);
+      else if (isPartOf("canvasengine") && isLoadedAtStart(id, getModuleInfo)) chunk = "canvasengine";
+      chunks.set(id, chunk);
+      return chunk;
+    },
+    /** Forgets the modules of the previous build, in watch mode. */
+    reset() {
+      chunks.clear();
+      start.clear();
+      imported = undefined;
+    },
+  };
+}
+
+function applyCanvasEngineManualChunks(
+  config: any,
+  isRolldown: boolean,
+  runtimeChunks: ReturnType<typeof createRuntimeChunks>
+): void {
   config.build ??= {};
-  config.build.rollupOptions ??= {};
+  // Vite 8 has both names for the same options
+  const key = config.build.rolldownOptions?.output && !config.build.rollupOptions?.output ? "rolldownOptions" : "rollupOptions";
+  config.build[key] ??= {};
 
-  const output = config.build.rollupOptions.output;
-  const applyToOutput = (outputOptions: any = {}) => ({
-    ...outputOptions,
-    manualChunks: withCanvasEngineManualChunks(outputOptions.manualChunks),
-  });
+  const output = config.build[key].output;
+  const applyToOutput = (outputOptions: any = {}) => {
+    if (outputOptions.codeSplitting !== undefined || outputOptions.advancedChunks) return outputOptions;
+    if (isRolldown && !outputOptions.manualChunks) {
+      return {
+        ...outputOptions,
+        codeSplitting: {
+          // Otherwise the index of PixiJS brings all its renderers in the group
+          includeDependenciesRecursively: false,
+          groups: [{ name: runtimeChunks.name }],
+        },
+      };
+    }
+    return { ...outputOptions, manualChunks: withCanvasEngineManualChunks(outputOptions.manualChunks) };
+  };
 
-  config.build.rollupOptions.output = Array.isArray(output)
+  config.build[key].output = Array.isArray(output)
     ? output.map(applyToOutput)
     : applyToOutput(output);
 }
@@ -180,12 +326,16 @@ export default function canvasengine(options: CanvasEnginePluginOptions = {}) {
   // Internal: resolves the runtime from the sources of this repository
   const isDev = process.env.NODE_ENV === "dev";
   let useHmr = isDev && options.hmr !== false;
+  const runtimeChunks = createRuntimeChunks();
 
   return {
     name: "vite-plugin-ce",
-    config(config: any, { command }: any) {
+    buildStart() {
+      runtimeChunks.reset();
+    },
+    config(this: any, config: any, { command }: any) {
       if (command === "build") {
-        applyCanvasEngineManualChunks(config);
+        applyCanvasEngineManualChunks(config, !!this?.meta?.rolldownVersion, runtimeChunks);
       }
     },
     configResolved(config: any) {
