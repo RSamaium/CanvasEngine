@@ -57,6 +57,10 @@ const guideMenu = [
         link: "/concepts/lazy-loading",
       },
       {
+        text: "Loading Assets",
+        link: "/concepts/assets",
+      },
+      {
         text: "Primitive Animation",
         link: "/concepts/animation",
       },

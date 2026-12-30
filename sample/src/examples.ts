@@ -50,6 +50,7 @@ export const EXAMPLES: ExampleDefinition[] = [
   { slug: 'particles', title: 'Particles', load: () => import('./particles.ce') },
   { slug: 'text-letters', title: 'Text Letters', load: () => import('./text-letters.ce') },
   { slug: 'capture', title: 'Capture', load: () => import('./capture.ce') },
+  { slug: 'use-assets', title: 'Loading Assets', load: () => import('./use-assets.ce') },
   { slug: 'dom-sprite', title: 'DOM Sprite', load: () => import('./test.ce') },
   { slug: 'tiled', title: 'Tiled Map', load: () => import('./tiled.ce') },
   { slug: 'weather', title: 'Weather · Preset Lab', load: () => import('./weather.ce') },
