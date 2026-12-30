@@ -12,7 +12,7 @@ const entry = path.resolve(packageDir, "../core/src/index.ts");
 
 const COMPONENTS = [
   "Canvas", "Container", "RenderLayer", "Sprite", "Text", "BitmapText", "Rect", "Circle", "Ellipse", "Triangle", "Graphics", "Svg", "Mesh",
-  "TilingSprite", "NineSliceSprite", "Video", "Viewport", "Button", "Joystick", "Navigation", "FocusContainer",
+  "TilingSprite", "Particles", "NineSliceSprite", "Video", "Viewport", "Button", "Joystick", "Navigation", "FocusContainer",
 ];
 
 const program = ts.createProgram([entry], {
