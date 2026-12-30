@@ -81,6 +81,7 @@ describe.skipIf(!canRun)("a game in a real browser", { timeout: 60_000 }, () => 
     await start();
     expect((await game.press("space") as any).errors[0].message).toContain("The jump is broken");
     expect((await game.press("n") as any).problems).toEqual(["#hero: INVALID x=NaN"]);
+    expect((await game.press("m") as any).problems).toContain("#box: INVALID width=NaN");
     await expect(game.setState({ isRich: true })).rejects.toThrow("not a writable signal");
     await game.setState({ score: 50 });
     expect(await game.state()).toMatchObject({ score: 50, isRich: true });
@@ -110,6 +111,16 @@ describe.skipIf(!canRun)("a game in a real browser", { timeout: 60_000 }, () => 
     await expect(start("src/syntax.ce")).rejects.toThrow("Unclosed expression for attribute 'width'");
     await expect(start("src/hero.ce")).rejects.toThrow("Missing required prop: label");
     await expect(start("../secret.ce")).rejects.toThrow("not a .ce file of the project");
+  });
+
+  test("a slow game is not taken for an infinite loop", async () => {
+    await start("src/slow.ce", { timeout: 4000 });
+    await expect(game.step(1000)).rejects.toThrow(/The game is slow: only \d+ of 1000 frames were played in 3 s/);
+    // It is still there
+    const { x } = await game.get("#ball");
+    expect(x).toBeGreaterThan(1);
+    await game.step(5);
+    expect((await game.get("#ball")).x).toBe(x + 5);
   });
 
   test("gets out of an infinite loop", async () => {

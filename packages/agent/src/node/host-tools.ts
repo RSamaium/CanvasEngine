@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { validate, type Schema } from "../schema";
-import { catalog, checkComponents, COMMON_PROPS, findComponents, readComponentProps } from "./check";
+import { catalog, checkComponents, COMMON_PROPS, findComponents, PRESETS, readComponentProps } from "./check";
 import type { AgentSession } from "./session";
 import { resolveComponent } from "../vite";
 
@@ -31,8 +31,8 @@ export const hostTools: HostTool[] = [
   define({
     name: "describe",
     description:
-      "Know what can be written. Without name: the components of the project with their props, and those of the engine. With the name of an engine component (Sprite): its props and their types. With the path of a .ce file: its props and events.",
-    inputSchema: object({ name: { type: "string", description: "Sprite, or src/hero.ce" } }),
+      "Know what can be written. Without name: the components of the project with their props, those of the engine, and those of @canvasengine/presets (weather, fog of war, particles, lights...), a package to install. With the name of one of them (Sprite, Weather): its props and their types. With the path of a .ce file: its props and events.",
+    inputSchema: object({ name: { type: "string", description: "Sprite, Weather, or src/hero.ce" } }),
     readOnly: true,
     async execute(session, { name }) {
       const read = (file: string) => {
@@ -47,11 +47,19 @@ export const hostTools: HostTool[] = [
           project: Object.fromEntries(findComponents(session.root).map((file) => [path.relative(session.root, file), read(file)])),
           engine: Object.keys(catalog.components),
           exports: catalog.exports,
+          presets: Object.keys(catalog.presets.components),
+          presetsExports: catalog.presets.exports.filter((item) => !Object.hasOwn(catalog.presets.components, item)),
         };
       }
       if (name.endsWith(".ce")) return { [name]: read(path.join(session.root, resolveComponent(session.root, name))) };
+      if (Object.hasOwn(catalog.presets.components, name)) {
+        return { [name]: catalog.presets.components[name], from: PRESETS, alsoAccepted: ["the props of Container", ...COMMON_PROPS] };
+      }
       if (!Object.hasOwn(catalog.components, name)) {
-        throw new Error(`Unknown component "${name}". Engine: ${Object.keys(catalog.components).join(", ")}. For the project, give a path that ends with .ce.`);
+        throw new Error(
+          `Unknown component "${name}". Engine: ${Object.keys(catalog.components).join(", ")}. ` +
+          `Presets: ${Object.keys(catalog.presets.components).join(", ")}. For the project, give a path that ends with .ce.`,
+        );
       }
       return { [name]: catalog.components[name], alsoAccepted: [...COMMON_PROPS] };
     },

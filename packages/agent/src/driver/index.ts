@@ -24,11 +24,18 @@ export interface ActionResult {
   hit?: string | null;
   /** What makes the action suspicious, for example an element that covers the target. */
   warning?: string;
+  /** Frames that were not played, because the game is too slow to play them all in `maxDuration`. */
+  framesLeft?: number;
 }
 
 export interface DriverOptions {
   /** Freezes the time as soon as a canvas is mounted, before its first frame. Default: false. */
   paused?: boolean;
+  /**
+   * Longest real time an action can take, in milliseconds. A slow game then plays
+   * fewer frames, and the result tells how many are left. Default: no limit.
+   */
+  maxDuration?: number;
 }
 
 /** Where a press or a click happens, and how long it lasts. */
@@ -59,8 +66,12 @@ export class Driver {
   private actor = new Actor(() => this.app, this.inspector);
   private state = enableExpose();
   private loading = 0;
+  private maxDuration: number;
+  private deadline = Infinity;
+  private framesLeft = 0;
 
-  constructor({ paused = false }: DriverOptions = {}) {
+  constructor({ paused = false, maxDuration = Infinity }: DriverOptions = {}) {
+    this.maxDuration = maxDuration;
     this.clock.install();
     this.logs.install();
     this.trackFetch();
@@ -169,6 +180,10 @@ export class Driver {
       this.actor.down(start);
       await this.wait(1);
       for (let index = 1; index <= frames; index++) {
+        if (this.isLate) {
+          this.framesLeft += frames - index + 1;
+          break;
+        }
         const progress = index / frames;
         this.actor.move({
           x: start.x + (end.x - start.x) * progress,
@@ -304,14 +319,25 @@ export class Driver {
     return ((globalThis as any)[REGISTRY_KEY] ??= { canvases: new Set(), listeners: new Set() });
   }
 
-  /** Plays frames of a paused game. Assets asked by a frame are waited for, so loading times do not change the result. */
+  private get isLate(): boolean {
+    return this.clock.realNow() > this.deadline;
+  }
+
+  /**
+   * Plays frames of a paused game, one at least, until the action has taken too long. Assets asked by a frame are waited
+   * for, so loading times do not change the result.
+   */
   private async play(frames: number) {
     let patience = 3000;
     for (let index = 0; index < frames; index++) {
+      if (index > 0 && this.isLate) {
+        this.framesLeft += frames - index;
+        return;
+      }
       await this.clock.step();
       if (patience > 0 && this.isLoading()) {
         const start = this.clock.realNow();
-        await this.settle(patience);
+        await this.settle(Math.min(patience, this.deadline - start));
         patience -= this.clock.realNow() - start;
       }
     }
@@ -323,9 +349,21 @@ export class Driver {
 
   private async observe(action: () => void | Promise<void>): Promise<ActionResult> {
     const before = takeSnapshot(this.inspector, this.getState());
+    const firstFrame = this.clock.frame;
+    this.deadline = this.clock.realNow() + this.maxDuration;
+    this.framesLeft = 0;
     await action();
+    const { framesLeft } = this;
+    const { frame } = this.clock;
     const after = takeSnapshot(this.inspector, this.getState());
-    return { frame: this.clock.frame, changed: describeChanges(before, after) };
+    const result: ActionResult = { frame, changed: describeChanges(before, after) };
+    if (framesLeft) {
+      const played = frame - firstFrame;
+      result.framesLeft = framesLeft;
+      result.warning = `The game is slow: only ${played} of ${played + framesLeft} frames were played ` +
+        `in ${Math.round(this.maxDuration / 100) / 10} s.`;
+    }
+    return result;
   }
 
   private async pointed(target: Target, action: (point: Point) => Promise<void>): Promise<ActionResult> {
@@ -333,7 +371,8 @@ export class Driver {
     const hit = this.actor.hit(point);
     const warning = this.explainHit(target, hit);
     const result = await this.observe(() => action(point));
-    return { ...result, hit, ...(warning ? { warning } : {}) };
+    const warnings = [warning, result.warning].filter(Boolean).join(" ");
+    return { ...result, hit, ...(warnings ? { warning: warnings } : {}) };
   }
 
   private explainHit(target: Target, hit: string | null): string | undefined {

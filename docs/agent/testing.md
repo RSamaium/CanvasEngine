@@ -42,7 +42,7 @@ The test must run in the `node` environment: the game is in the browser, not in 
 | `root` | `string` | The current folder | Folder of the project |
 | `headed` | `boolean` | `false` | Shows the browser |
 | `width`, `height` | `number` | `1280`, `720` | Size of the page |
-| `timeout` | `number` | `60000` | Longest time of a call, in milliseconds. After it, the game is considered stuck |
+| `timeout` | `number` | `60000` | Longest time of a call, in milliseconds. After it, the game is considered stuck. A call also fails, without closing the game, when its frames take more than three quarters of this time |
 
 ## Methods of `Game`
 

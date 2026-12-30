@@ -10,12 +10,19 @@ export class Game {
   constructor(private session: AgentSession) {}
 
   private act(args: Record<string, any>): Promise<ActionResult> {
-    return this.session.call("act", args);
+    return this.play("act", args);
+  }
+
+  /** A test needs all its frames: with fewer, its result would depend on the speed of the computer. */
+  private async play(tool: "act" | "step", args: Record<string, any>): Promise<ActionResult> {
+    const result: ActionResult = await this.session.call(tool, args);
+    if (result.framesLeft) throw new Error(`${result.warning} Play fewer frames at once, or give a longer timeout to run.`);
+    return result;
   }
 
   /** Plays this number of frames, 60 per second. */
   step(frames = 1): Promise<ActionResult> {
-    return this.session.call("step", { frames });
+    return this.play("step", { frames });
   }
 
   /** Holds a key, 3 frames by default, then releases it. */
