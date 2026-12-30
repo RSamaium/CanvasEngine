@@ -107,6 +107,10 @@ const guideMenu = [
         link: "/components/viewport",
       },
       {
+        text: "Capture",
+        link: "/components/capture",
+      },
+      {
         text: "TilingSprite",
         link: "/components/tiling-sprite",
       },

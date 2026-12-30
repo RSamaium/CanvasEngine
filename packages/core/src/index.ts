@@ -17,6 +17,7 @@ export { useFocusIndex, useFocusedElement, useFocusChange } from './hooks/useFoc
 export * from './utils/Ease'
 export * from './utils/RadialGradient'
 export * from './utils/tabindex'
+export { captureImage, type CaptureImageOptions, type CaptureOptions, type CaptureRect } from './utils/capture'
 export * from './components/DisplayObject'
 export { isObservable } from 'rxjs'
 export * as Utils from './engine/utils'

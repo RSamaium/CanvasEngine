@@ -111,6 +111,8 @@ export interface DisplayObjectProps {
     clip?: ClipProps;
     occlusion?: OcclusionProps;
     afterimage?: AfterimageProps;
+    /** Name of this element for `<Capture of="name" />` and `captureImage('name')`. */
+    captureAs?: SignalOrPrimitive<string | undefined>;
 
     // Events
     click?: PIXI.FederatedEventHandler;
