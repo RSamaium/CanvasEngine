@@ -233,6 +233,7 @@ export function createNightFilter(
 
   const nightFilter = Filter.from({
     gl: {
+      name: "night",
       vertex: vertexShader,
       fragment: fragmentShader,
     },

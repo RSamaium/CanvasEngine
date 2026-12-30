@@ -289,6 +289,10 @@ const guideMenu = [
       {
         text: "Size of a Game",
         link: "/advanced/bundle-size",
+      },
+      {
+        text: "WebGPU",
+        link: "/advanced/webgpu",
       }
     ],
   },

@@ -4,12 +4,14 @@ import { ComponentFunction, h } from "./signal";
 import { useProps } from '../hooks/useProps';
 import { configureTeardown, registerComponent, type TeardownOptions } from './reactive';
 import { layoutsReady, loadLayout, loadLayoutWhenNeeded, registerRenderer } from './layoutLoader';
+import { createApplication } from './webgpu';
 
 /**
  * Extended options for bootstrapCanvas that includes component registration configuration.
  * 
  * @property components - Optional mapping of component names to their classes (can include mocks for testing)
  * @property autoRegister - No longer used: each component registers itself when it is imported. `registerAllComponents()` registers all of them.
+ * @property preference - `'webgl'` (default) or `'webgpu'`. WebGL is used when WebGPU is not available.
  * @property teardown - How removed element trees are destroyed, see `configureTeardown`.
  * `{ deferred: true }` spreads the destruction of a replaced scene over several frames.
  */
@@ -79,8 +81,6 @@ export const bootstrapCanvas = async (rootElement: HTMLElement | null, canvas: C
   Object.entries(components ?? {}).forEach(([name, componentClass]) => {
     registerComponent(name, componentClass);
   });
-
-  const app = new Application();
   const initOptions = {
     resizeTo: rootElement,
     autoStart: false,
@@ -96,7 +96,7 @@ export const bootstrapCanvas = async (rootElement: HTMLElement | null, canvas: C
       ...(layoutOptions ?? {}),
     },
   } as unknown as Partial<ApplicationOptions>;
-  await app.init(initOptions);
+  const app = await createApplication(initOptions);
   if (enableLayout !== false) await registerRenderer(app.renderer, (initOptions as any).layout);
 
   const renderCanvasElement = (canvasElement: any) => {
