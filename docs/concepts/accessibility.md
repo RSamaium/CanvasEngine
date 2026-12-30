@@ -58,4 +58,4 @@ bootstrapCanvas(root, App, {
 - The order of the Tab key follows the order of the elements in the template, unless `tabIndex` says otherwise.
 - A click made with the keyboard calls `click`, `pointertap` and `tap`, without a pointer position. `pointerdown` and `pointerup` are not called: use `click` for what must work with the keyboard.
 - Enter and Space also reach the `controls` of your game, if they use these keys.
-- `accessible` and [FocusContainer](/components/focus-container) are different: `FocusContainer` moves the focus inside the game, with the arrows or a gamepad, and says nothing to the screen readers.
+- `accessible` and [FocusContainer](/components/navigation) are different: `FocusContainer` moves the focus inside the game, with the arrows or a gamepad, and says nothing to the screen readers.
