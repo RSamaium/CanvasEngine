@@ -105,6 +105,7 @@ const DOM_ALLOWED_TAGS = new Set(["DOMContainer", "DOMElement", "DOMSprite"]);
 const DOM_UNSUPPORTED_TAGS = new Set([
   "Canvas",
   "Container",
+  "RenderLayer",
   "Graphics",
   "Rect",
   "Circle",

@@ -111,6 +111,8 @@ export interface DisplayObjectProps {
     clip?: ClipProps;
     occlusion?: OcclusionProps;
     afterimage?: AfterimageProps;
+    /** Name of the `RenderLayer` where this element is drawn. It keeps the position, scale and opacity of its parent. */
+    layer?: SignalOrPrimitive<string | undefined>;
 
     // Events
     click?: PIXI.FederatedEventHandler;

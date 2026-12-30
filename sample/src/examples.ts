@@ -45,6 +45,7 @@ export const EXAMPLES: ExampleDefinition[] = [
   { slug: 'spritesheet', title: 'Spritesheet', load: () => import('./spritesheet.ce') },
   { slug: 'spritesheet-2', title: 'Spritesheet · Reactive', load: () => import('./spritesheet2.ce') },
   { slug: 'bitmap-text', title: 'BitmapText', load: () => import('./bitmap-text.ce') },
+  { slug: 'render-layer', title: 'Render Layer', load: () => import('./render-layer.ce') },
   { slug: 'dom-sprite', title: 'DOM Sprite', load: () => import('./test.ce') },
   { slug: 'tiled', title: 'Tiled Map', load: () => import('./tiled.ce') },
   { slug: 'weather', title: 'Weather · Preset Lab', load: () => import('./weather.ce') },

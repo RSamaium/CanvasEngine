@@ -124,6 +124,7 @@ export class CanvasDOMContainer extends DisplayObject(PixiDOMContainer) {
   private static readonly DOM_UNSUPPORTED_TAGS = new Set([
     "Canvas",
     "Container",
+    "RenderLayer",
     "Graphics",
     "Rect",
     "Circle",

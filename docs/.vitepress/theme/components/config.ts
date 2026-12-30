@@ -31,6 +31,7 @@ export const dependencyConfig = {
     "Viewport",
     "Graphics",
     "Container",
+    "RenderLayer",
     "ImageMap",
     "NineSliceSprite",
     "Rect",
