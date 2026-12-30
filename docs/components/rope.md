@@ -5,7 +5,7 @@ Use `Rope` to bend an image along a line: a rope, a vine, a snake, a tentacle, t
 ## A rope between two ends
 
 ```html
-<Rope image="rope.png" from={hook} to={hand} slack={40} repeat />
+<Rope image="rope.png" from={hook} to={hand} slack={40} repeat={true} />
 
 <script>
   import { signal } from 'canvasengine'

@@ -122,7 +122,7 @@ registerComponent("Rope", CanvasRope);
  * @example
  * ```html
  * <Rope image="vine.png" points={points} />
- * <Rope image="rope.png" from={hook} to={hand} slack={40} repeat />
+ * <Rope image="rope.png" from={hook} to={hand} slack={40} repeat={true} />
  * ```
  */
 export function Rope(props: RopeProps) {
