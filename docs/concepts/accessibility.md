@@ -3,7 +3,7 @@
 A canvas is only an image for the browser: a screen reader sees nothing in it, and the Tab key goes over it. The `accessible` prop gives an element to both.
 
 ```html
-<Button text="Play" click={start} accessible />
+<Button text="Play" click={start} accessible={true} />
 <Sprite image="chest.png" click={open} accessible="Open the chest" />
 <Button text="Play" click={start} accessible={{ title: 'Start the game', tabIndex: 1 }} />
 ```
