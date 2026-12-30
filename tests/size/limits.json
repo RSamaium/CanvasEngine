@@ -2,5 +2,6 @@
   "basic": 192,
   "weather": 221,
   "full": 294,
-  "await": 295
+  "await": 295,
+  "by-name": 279
 }
