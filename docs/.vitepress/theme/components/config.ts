@@ -37,6 +37,7 @@ export const dependencyConfig = {
     "Ellipse",
     "Triangle",
     "TilingSprite",
+    "Gif",
     "svg",
     "Video",
     "Mesh",

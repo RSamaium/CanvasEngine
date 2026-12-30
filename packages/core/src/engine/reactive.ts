@@ -115,6 +115,7 @@ const DOM_UNSUPPORTED_TAGS = new Set([
   "Scene",
   "ParticlesEmitter",
   "Sprite",
+  "Gif",
   "Video",
   "Text",
   "TilingSprite",
