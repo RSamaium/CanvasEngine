@@ -2,10 +2,12 @@ import { enableExpose } from "../expose";
 import { Actor, type Point, type Target } from "./act";
 import { describeChanges, takeSnapshot } from "./changes";
 import { Clock } from "./clock";
+import { Condition, readShared } from "./condition";
 import { Inspector, type NodeDetails } from "./inspect";
 import { Logs, type LogEntry } from "./logs";
-import { captureCanvas } from "./screenshot";
-import { isSignal, toPlain } from "./values";
+import { captureCanvas, composeSheet, copyCanvas, type Shot } from "./screenshot";
+import { toPlain } from "./values";
+import { Watcher } from "./watch";
 
 export type { Point, Target } from "./act";
 export type { Box, NodeDetails, NodeInfo } from "./inspect";
@@ -26,6 +28,25 @@ export interface ActionResult {
   warning?: string;
   /** Frames that were not played, because the game is too slow to play them all in `maxDuration`. */
   framesLeft?: number;
+  /** With a condition: whether the game reached it. */
+  reached?: boolean;
+  /** With a condition: how many frames were played. */
+  played?: number;
+}
+
+/** Views of a movement, in one image. */
+export interface FilmOptions {
+  /** How long the film lasts. Default: 60, which is one second. */
+  frames?: number;
+  /** Number of views, the first before any frame and the last at the end. From 2 to 12. Default: 6. */
+  shots?: number;
+  /** Follows this element, instead of showing the whole canvas. */
+  selector?: string;
+}
+
+export interface FilmResult extends ActionResult {
+  /** PNG data URL. */
+  image: string;
 }
 
 export interface DriverOptions {
@@ -69,6 +90,7 @@ export class Driver {
   private maxDuration: number;
   private deadline = Infinity;
   private framesLeft = 0;
+  private watcher: Watcher | null = null;
 
   constructor({ paused = false, maxDuration = Infinity }: DriverOptions = {}) {
     this.maxDuration = maxDuration;
@@ -123,11 +145,93 @@ export class Driver {
 
   /** Pauses the time and plays this number of frames, 60 per second. */
   async step(frames = 1): Promise<ActionResult> {
-    if (!Number.isInteger(frames) || frames < 1 || frames > MAX_FRAMES) {
-      throw new Error(`frames must be a whole number from 1 to ${MAX_FRAMES}.`);
-    }
+    checkFrames(frames);
     this.clock.pause();
     return this.observe(() => this.play(frames));
+  }
+
+  /**
+   * Pauses the time and plays until a condition is met, for a number of frames at most.
+   *
+   * @param condition - `state.score > 3`, `#hero.x >= 400`, `#boss exists`, `#boss gone` or `state.lives changes`.
+   *
+   * @example
+   * ```ts
+   * driver.keyDown("right")
+   * await driver.stepUntil("#hero.x >= 400")
+   * driver.keyUp("right")
+   * ```
+   */
+  async stepUntil(condition: string, { frames = 600 }: PressOptions = {}): Promise<ActionResult> {
+    checkFrames(frames);
+    this.clock.pause();
+    const goal = new Condition(condition, this.inspector, this.state);
+    const firstFrame = this.clock.frame;
+    let reached = goal.isMet();
+    const isAlreadyMet = reached;
+    const result = await this.observe(async () => {
+      if (!reached) await this.play(frames, () => (reached = goal.isMet()));
+    });
+    const warning = joinTexts(
+      isAlreadyMet && `"${condition}" is already true: nothing was played.`,
+      !reached && goal.explain(),
+      result.warning,
+    );
+    return { ...result, reached, played: this.clock.frame - firstFrame, ...(warning ? { warning } : {}) };
+  }
+
+  /**
+   * Pauses the time, plays, and returns several views of the scene in one image: what a movement, a color or a shader
+   * looks like. HTML elements placed over the canvas are not in it.
+   */
+  async film({ frames = 60, shots = 6, selector }: FilmOptions = {}): Promise<FilmResult> {
+    checkFrames(frames);
+    if (!Number.isInteger(shots) || shots < 2 || shots > 12) throw new Error("shots must be a whole number from 2 to 12.");
+    const target = selector === undefined ? null : this.inspector.findOne(selector);
+    this.clock.pause();
+
+    const firstFrame = this.clock.frame;
+    const views: Shot[] = [];
+    const shoot = () => {
+      const label = `frame ${this.clock.frame} (+${this.clock.frame - firstFrame})`;
+      views.push(target ? this.shootElement(target, label) : { image: copyCanvas(this.app), label });
+    };
+    const result = await this.observe(async () => {
+      shoot();
+      const steps = Math.min(shots - 1, frames);
+      let played = 0;
+      for (let index = 1; index <= steps; index++) {
+        const next = Math.round((frames * index) / steps);
+        await this.play(next - played);
+        played = next;
+        shoot();
+        if (this.framesLeft) {
+          this.framesLeft += frames - played;
+          break;
+        }
+      }
+    });
+    return { image: composeSheet(views), ...result };
+  }
+
+  /** The element with some space around, to see what it touches. */
+  private shootElement(node: any, label: string): Shot {
+    if (!this.inspector.nodes().some((item) => item.node === node)) return { image: null, label: `${label} removed` };
+    const { box, visible, onScreen } = this.inspector.info(node);
+    if (!(box.width > 0 && box.height > 0)) return { image: null, label: `${label} empty` };
+    if (!onScreen) return { image: null, label: `${label} off-screen` };
+    const margin = Math.max(8, Math.max(box.width, box.height) / 4);
+    const { screen } = this.inspector;
+    // A map can be much larger than the canvas
+    const x = Math.max(0, box.x - margin);
+    const y = Math.max(0, box.y - margin);
+    const image = copyCanvas(this.app, {
+      x,
+      y,
+      width: Math.min(screen.width, box.x + box.width + margin) - x,
+      height: Math.min(screen.height, box.y + box.height + margin) - y,
+    });
+    return { image, label: visible ? label : `${label} hidden` };
   }
 
   /** Holds a key for some frames, then releases it. */
@@ -205,15 +309,15 @@ export class Driver {
 
   /** Reads what the game shares with `expose()`. */
   getState(): Record<string, any> {
-    return Object.fromEntries(
-      Object.entries(this.state).map(([name, value]) => {
-        try {
-          return [name, toPlain(typeof value === "function" && !isSignal(value) ? value() : value) ?? null];
-        } catch (error) {
-          return [name, `[Error: ${(error as Error).message}]`];
-        }
-      }),
-    );
+    return Object.fromEntries(Object.keys(this.state).map((name) => [name, toPlain(this.readState(name)) ?? null]));
+  }
+
+  private readState(name: string): unknown {
+    try {
+      return readShared(this.state, name);
+    } catch (error) {
+      return `[Error: ${(error as Error).message}]`;
+    }
   }
 
   /** Changes signals shared with `expose()`, to reach a situation without playing up to it. */
@@ -310,12 +414,12 @@ export class Driver {
   }
 
   private isLoading(): boolean {
-    if (this.loading > 0) return true;
+    if (this.loading > 0 || this.registry.loading) return true;
     const loader = [...this.registry.canvases].pop()?.element?.props?.context?.globalLoader;
     return Boolean(loader && loader.getCompletedCount() < loader.getAssetCount());
   }
 
-  private get registry(): { canvases: Set<any>; listeners: Set<(canvas: any) => void> } {
+  private get registry(): { canvases: Set<any>; listeners: Set<(canvas: any) => void>; loading?: number } {
     return ((globalThis as any)[REGISTRY_KEY] ??= { canvases: new Set(), listeners: new Set() });
   }
 
@@ -326,8 +430,10 @@ export class Driver {
   /**
    * Plays frames of a paused game, one at least, until the action has taken too long. Assets asked by a frame are waited
    * for, so loading times do not change the result.
+   *
+   * @param isDone - Called after each frame, to stop before the end.
    */
-  private async play(frames: number) {
+  private async play(frames: number, isDone?: () => boolean) {
     let patience = 3000;
     for (let index = 0; index < frames; index++) {
       if (index > 0 && this.isLate) {
@@ -340,6 +446,8 @@ export class Driver {
         await this.settle(Math.min(patience, this.deadline - start));
         patience -= this.clock.realNow() - start;
       }
+      this.watcher?.look();
+      if (isDone?.()) return;
     }
   }
 
@@ -352,11 +460,17 @@ export class Driver {
     const firstFrame = this.clock.frame;
     this.deadline = this.clock.realNow() + this.maxDuration;
     this.framesLeft = 0;
-    await action();
+    const watcher = new Watcher(this.inspector, () => Object.keys(this.state), (name) => this.readState(name));
+    this.watcher = watcher;
+    try {
+      await action();
+    } finally {
+      this.watcher = null;
+    }
     const { framesLeft } = this;
     const { frame } = this.clock;
     const after = takeSnapshot(this.inspector, this.getState());
-    const result: ActionResult = { frame, changed: describeChanges(before, after) };
+    const result: ActionResult = { frame, changed: describeChanges(before, after, watcher) };
     if (framesLeft) {
       const played = frame - firstFrame;
       result.framesLeft = framesLeft;
@@ -371,7 +485,7 @@ export class Driver {
     const hit = this.actor.hit(point);
     const warning = this.explainHit(target, hit);
     const result = await this.observe(() => action(point));
-    const warnings = [warning, result.warning].filter(Boolean).join(" ");
+    const warnings = joinTexts(warning, result.warning);
     return { ...result, hit, ...(warnings ? { warning: warnings } : {}) };
   }
 
@@ -402,6 +516,14 @@ export class Driver {
     };
   }
 }
+
+function checkFrames(frames: number) {
+  if (!Number.isInteger(frames) || frames < 1 || frames > MAX_FRAMES) {
+    throw new Error(`frames must be a whole number from 1 to ${MAX_FRAMES}.`);
+  }
+}
+
+const joinTexts = (...texts: Array<string | false | undefined>) => texts.filter(Boolean).join(" ");
 
 let current: Driver | null = null;
 

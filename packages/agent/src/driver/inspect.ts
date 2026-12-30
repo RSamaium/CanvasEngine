@@ -35,7 +35,7 @@ export interface NodeDetails extends NodeInfo {
   children: string[];
 }
 
-const round = (value: number) => (Number.isFinite(value) ? Math.round(value * 100) / 100 : value);
+export const round = (value: number) => (Number.isFinite(value) ? Math.round(value * 100) / 100 : value);
 
 const HIDDEN_PROPS = new Set(["context", "children", "tick", "isRoot", "tickStart", "ref"]);
 

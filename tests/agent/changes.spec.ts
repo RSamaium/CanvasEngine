@@ -25,6 +25,27 @@ describe("describeChanges", () => {
     expect(lines[30]).toBe("... 15 more changes");
   });
 
+  test("what happened in between is told", () => {
+    const seen = {
+      nodes: new Map<string, any>([
+        ["e1", { label: "#hero", tag: "Sprite", isNamed: true, ranges: new Map([["y", { min: -80, max: 0 }], ["x", { min: 0, max: 5 }]]) }],
+        ["e5", { label: "#bullet", tag: "Rect", isNamed: true, ranges: new Map() }],
+        ["e6", { label: "Rect e6", tag: "Rect", isNamed: false, ranges: new Map() }],
+        ["e7", { label: "Rect e7", tag: "Rect", isNamed: false, ranges: new Map() }],
+      ]),
+      state: new Map([["lives", { min: 1, max: 3 }], ["score", { min: 0, max: 2 }]]),
+    };
+    const before = snapshot([element("e1", 0, "hero")], { lives: 3, score: 0 });
+    const after = snapshot([element("e1", 5, "hero")], { lives: 3, score: 2 });
+    expect(describeChanges(before, after, seen)).toEqual([
+      "state.lives: 3 -> 3 (min 1)",
+      "state.score: 0 -> 2",
+      "#bullet: added then removed",
+      "#hero: x 0 -> 5, y 0 -> 0 (min -80)",
+      "2 Rect: added then removed",
+    ]);
+  });
+
   test("nothing is listed when nothing changed", () => {
     expect(describeChanges(snapshot(crowd(0)), snapshot(crowd(0)))).toEqual([]);
   });

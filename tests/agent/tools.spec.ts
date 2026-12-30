@@ -25,6 +25,15 @@ describe("tools", () => {
     expect(driver.step).not.toHaveBeenCalled();
   });
 
+  test("step waits for a condition when there is one", async () => {
+    const driver = fakeDriver({ stepUntil: vi.fn(async () => ({ frame: 9, changed: [], reached: true, played: 9 })) });
+    expect(await tools.step.execute(driver, { until: "#boss gone" })).toMatchObject({ reached: true, played: 9 });
+    expect(driver.stepUntil).toHaveBeenCalledWith("#boss gone", {});
+    await tools.step.execute(driver, { until: "#boss gone", frames: 30 });
+    expect(driver.stepUntil).toHaveBeenLastCalledWith("#boss gone", { frames: 30 });
+    expect(driver.step).not.toHaveBeenCalled();
+  });
+
   test("an answer carries the new errors and the impossible values", async () => {
     const errors = [{ level: "error", message: "Boom", count: 1 }];
     const driver = fakeDriver({ takeNewErrors: () => errors, problems: () => ["#hero: INVALID x=NaN"] });

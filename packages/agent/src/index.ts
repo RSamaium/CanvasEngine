@@ -1,6 +1,6 @@
 export { createDriver, Driver } from "./driver";
 export type {
-  ActionResult, Box, DriverOptions, LogEntry, NodeDetails, NodeInfo, Point, PressOptions, Target,
+  ActionResult, Box, DriverOptions, FilmOptions, FilmResult, LogEntry, NodeDetails, NodeInfo, Point, PressOptions, Target,
 } from "./driver";
 export { tools } from "./tools";
 export type { AgentTool, AgentToolName } from "./tools";

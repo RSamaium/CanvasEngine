@@ -102,6 +102,14 @@ describe.skipIf(!canRun)("a game in a real browser", { timeout: 60_000 }, () => 
     expect(Number((await game.get("#age")).text)).toBeLessThan(200);
   });
 
+  test("starts once the elements are drawn", async () => {
+    await start("src/placed.ce");
+    const first = await game.screenshot("#placed");
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    await game.step(1);
+    expect(Buffer.compare(first, await game.screenshot("#placed"))).toBe(0);
+  });
+
   test("starts a game that waits for a timer before its canvas", async () => {
     await start("/?timer=300");
     expect((await game.get("#clock")).text).toBe("0 s");
@@ -111,6 +119,46 @@ describe.skipIf(!canRun)("a game in a real browser", { timeout: 60_000 }, () => 
     await expect(start("src/syntax.ce")).rejects.toThrow("Unclosed expression for attribute 'width'");
     await expect(start("src/hero.ce")).rejects.toThrow("Missing required prop: label");
     await expect(start("../secret.ce")).rejects.toThrow("not a .ce file of the project");
+  });
+
+  test("tells what happened between the start and the end", async () => {
+    await start("src/moves.ce");
+    await game.press("j");
+    const { changed } = await game.step(60);
+    expect(changed).toContain("#bullet: added then removed");
+    expect(changed.find((line) => line.startsWith("#jumper"))).toMatch(/^#jumper: y [\d.]+ -> 300 \(min 200\)$/);
+    expect(changed.find((line) => line.startsWith("state.lives"))).toBe("state.lives: 1 -> 3");
+  });
+
+  test("plays until something happens", async () => {
+    await start("src/moves.ce");
+    expect(await game.stepUntil("#enemy gone")).toMatchObject({ reached: true, changed: expect.arrayContaining(["#enemy: removed"]) });
+    await game.press("j");
+    const { played } = await game.stepUntil("#jumper.y <= 210");
+    expect(played).toBeLessThan(20);
+    expect((await game.get("#jumper")).y).toBeLessThanOrEqual(210);
+    await game.stepUntil("#message.text == Landed", { frames: 60 });
+    expect(await game.stepUntil("state.lives == 3")).toMatchObject({ played: 0, warning: expect.stringContaining("already true") });
+    await expect(game.stepUntil("state.lives > 3", { frames: 20 })).rejects.toThrow('"state.lives > 3" was not reached: it is 3. 20 frames were played.');
+    await expect(game.stepUntil("#enemi gone")).rejects.toThrow("Ids in the scene: #jumper");
+  });
+
+  test("films a movement in one image", async () => {
+    await start("src/moves.ce");
+    const size = (png: Uint8Array) => {
+      const view = new DataView(png.buffer, png.byteOffset);
+      return { width: view.getUint32(16), height: view.getUint32(20) };
+    };
+    const whole = await game.film({ frames: 60, shots: 6 });
+    // Three columns and two rows of 1280 x 720 views, reduced
+    expect(size(whole).width).toBeGreaterThan(1200);
+    expect(size(whole).width).toBeLessThanOrEqual(1290);
+    expect(size(whole).height).toBeLessThan(600);
+    // A small element is enlarged
+    expect(size(await game.film({ frames: 10, shots: 3, selector: "#lamp" })).height).toBeGreaterThan(200);
+    // It goes on when the element is removed
+    expect(size(await game.film({ frames: 60, shots: 4, selector: "#enemy" })).width).toBeGreaterThan(100);
+    await expect(game.film({ selector: "#nothing" })).rejects.toThrow("No element matches");
   });
 
   test("a slow game is not taken for an infinite loop", async () => {

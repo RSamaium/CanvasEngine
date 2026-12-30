@@ -69,7 +69,7 @@ Give an `id` to the elements that matter: `<Sprite id="hero" />`. A component do
 
 ## Time
 
-When the time is paused, `Date`, `performance.now()`, timers, animations and the `tick` of the engine stand still. `step(60)` plays exactly one second, as fast as the computer can. The same steps always give the same result, so a bug found once can be played again.
+When the time is paused, `Date`, `performance.now()`, timers, animations and the `tick` of the engine stand still. `step(60)` plays exactly one second, as fast as the computer can. The same steps always give the same result, so a bug found once can be played again. `stepUntil("#boss gone")` plays until [something happens](/agent/mcp#wait-for-a-moment).
 
 ::: warning
 CSS animations, videos and sounds follow the real time. The network too, but the images of the scene are waited for before the next frame.
