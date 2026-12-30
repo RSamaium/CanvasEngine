@@ -253,6 +253,10 @@ const guideMenu = [
       {
         text: "Compile without Node",
         link: "/advanced/compile-without-node",
+      },
+      {
+        text: "Size of a Game",
+        link: "/advanced/bundle-size",
       }
     ],
   },

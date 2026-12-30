@@ -4,6 +4,14 @@
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "sideEffects": [
+    "./dist/index.js",
+    "./dist/index.global.js",
+    "./dist/directives/**",
+    "./dist/vendor/**",
+    "./src/index.ts",
+    "./src/directives/**"
+  ],
   "scripts": {
     "build": "vite build",
     "dev": "vite build --watch"

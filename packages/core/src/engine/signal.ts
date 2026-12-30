@@ -9,7 +9,7 @@ import { destroyElement, isElement, isElementFrozen, waitForDependencies } from 
 import { patchDefinePropsSignals, withReplaceableProps } from "./prop-links";
 import { isPromise } from "./utils";
 import { Tick } from "../directives/Scheduler";
-import { Container } from "../components";
+import { Container } from "../components/Container";
 
 type MountCallback = (element: Element) => any;
 type MountFunction = (fn: MountCallback) => void;

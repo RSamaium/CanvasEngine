@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite'
 import { resolve } from 'path'
 import dts from 'vite-plugin-dts'
+import { splitOutput } from '../vite-split'
 
 export default defineConfig({
   plugins: [dts()],
@@ -13,11 +14,7 @@ export default defineConfig({
       external: ['pixi.js'],
       output: [
         // ESM build
-        {
-          format: 'es',
-          dir: 'dist',
-          entryFileNames: 'index.js'
-        },
+        splitOutput(__dirname),
         // IIFE build for global usage
         {
           format: 'iife',

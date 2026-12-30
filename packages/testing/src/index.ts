@@ -70,8 +70,7 @@ export type {
  * import { mockComponents } from '@canvasengine/testing';
  * 
  * await bootstrapCanvas(rootElement, MyComponent, {
- *   components: mockComponents,
- *   autoRegister: false
+ *   components: mockComponents
  * });
  * ```
  * 

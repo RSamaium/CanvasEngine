@@ -4,6 +4,7 @@ import pkg from "peggy";
 import path from "path";
 import * as ts from "typescript";
 import { fileURLToPath } from 'url';
+import { keepComponentsByName } from "./src/by-name";
 import { compileCe } from "./src/compile";
 import { scopeStyles } from "./src/style";
 
@@ -180,6 +181,7 @@ export default function canvasengine(options: CanvasEnginePluginOptions = {}) {
   // Internal: resolves the runtime from the sources of this repository
   const isDev = process.env.NODE_ENV === "dev";
   let useHmr = isDev && options.hmr !== false;
+  let isBuild = false;
 
   return {
     name: "vite-plugin-ce",
@@ -194,11 +196,16 @@ export default function canvasengine(options: CanvasEnginePluginOptions = {}) {
         config.command === "serve" &&
         !config.isProduction &&
         config.server?.hmr !== false;
+      isBuild = config.command === "build";
     },
     transform(code: string, id: string) {
-      if (!filter(id)) return null;
+      if (!filter(id)) {
+        if (!isBuild || !/\.[cm]?[jt]sx?(?:\?|$)/.test(id)) return null;
+        const kept = keepComponentsByName(code);
+        return kept === code ? null : { code: kept, map: null };
+      }
 
-      return compileCe(code, id, {
+      const result = compileCe(code, id, {
         parser,
         transpile: (script) =>
           ts.transpileModule(script, {
@@ -210,6 +217,7 @@ export default function canvasengine(options: CanvasEnginePluginOptions = {}) {
         hot: useHmr,
         scopeStyles,
       });
+      return isBuild ? { ...result, code: keepComponentsByName(result.code) } : result;
     },
   };
 }

@@ -1,0 +1,11 @@
+<Canvas backgroundColor="#16202e">
+  <Container>
+    <Rect width={60} height={60} color="#ff8800" x={20} y={20} />
+    <Text text="Hello" x={100} y={30} color="#ffffff" />
+    <Weather />
+  </Container>
+</Canvas>
+
+<script>
+  import { Weather } from '@canvasengine/presets'
+</script>
