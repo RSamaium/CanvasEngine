@@ -96,8 +96,13 @@ export class Sound extends Directive {
         this.onUpdate(propsSound)
     }
 
-    onUpdate(props: any) {
-        const soundProps = props.value ?? props
+    onUpdate(props: any, _element?: Element<any>, changed?: string) {
+        let soundProps = props.value ?? props
+        if (changed) {
+            // Only this property: applying `playing` or `seek` again would start or move the sound
+            const [name] = changed.split('.')
+            soundProps = { [name]: soundProps[name] }
+        }
         if (!howler.current) Object.assign(this.updates, soundProps)
         const { volume, loop, mute, seek, playing, rate, spatial } = soundProps
         // Apply updates to all sounds
@@ -115,8 +120,10 @@ export class Sound extends Directive {
         
         // Update spatial audio settings
         if (spatial) {
-            this.maxVolume = spatial.maxVolume ?? this.maxVolume
-            this.maxDistance = spatial.maxDistance ?? this.maxDistance
+            // A signal which contains an object gives it in `value`
+            const { maxVolume, maxDistance } = spatial.value ?? spatial
+            this.maxVolume = maxVolume ?? this.maxVolume
+            this.maxDistance = maxDistance ?? this.maxDistance
         }
     }
 

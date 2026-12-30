@@ -694,6 +694,20 @@ function normalizeNumericProps(props: Props): Props {
  */
 function bindElementProps(element: Element, props: Props) {
   const instance = element.componentInstance;
+  // Until all the props are read, the directives wait: they receive the whole value when they are mounted or patched
+  let isBound = false;
+  const updateDirective = (path: string, key: string, value: any) => {
+    if (!isBound) return;
+    if (path == "") {
+      element.directives[key]?.onUpdate?.(value, element);
+      return;
+    }
+    // A signal in the object given to a directive, as in `sound={{ playing }}`
+    const [name, ...parents] = path.split(".");
+    // Not mounted yet: the directive will read the new value in the props
+    if (!element.props.context) return;
+    element.directives[name]?.onUpdate?.(element.props[name], element, [...parents, key].join("."));
+  };
   const recursiveProps = (props, path = "") => {
     const _set = (path, key, value) => {
       if (path == "") {
@@ -742,9 +756,7 @@ function bindElementProps(element: Element, props: Props) {
         const pendingKey = (path ? path + "." : "") + key;
         const applyValue = (value) => {
           _set(path, key, value);
-          if (element.directives[key]) {
-            element.directives[key].onUpdate?.(value, element);
-          }
+          updateDirective(path, key, value);
           if (key == "tick") {
             return
           }
@@ -802,6 +814,7 @@ function bindElementProps(element: Element, props: Props) {
     });
   };
   recursiveProps(props);
+  isBound = true;
 }
 
 /**
