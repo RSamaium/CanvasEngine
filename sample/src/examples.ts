@@ -53,6 +53,7 @@ export const EXAMPLES: ExampleDefinition[] = [
   { slug: 'use-assets', title: 'Loading Assets', load: () => import('./use-assets.ce') },
   { slug: 'rope', title: 'Rope', load: () => import('./rope.ce') },
   { slug: 'gradients', title: 'Gradients & patterns', load: () => import('./gradients.ce') },
+  { slug: 'accessibility', title: 'Accessibility', load: () => import('./accessibility.ce') },
   { slug: 'dom-sprite', title: 'DOM Sprite', load: () => import('./test.ce') },
   { slug: 'tiled', title: 'Tiled Map', load: () => import('./tiled.ce') },
   { slug: 'weather', title: 'Weather · Preset Lab', load: () => import('./weather.ce') },

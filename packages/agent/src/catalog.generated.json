@@ -1,5 +1,6 @@
 {
  "exports": [
+  "Accessible",
   "Afterimage",
   "ArraySignalStore",
   "ArraySubject",
@@ -119,6 +120,7 @@
  "components": {
   "Canvas": {
    "absolute": "boolean",
+   "accessible": "AccessibleProps",
    "afterimage": "AfterimageProps",
    "alignContent": "AlignContent",
    "alignItems": "AlignItems",
@@ -225,6 +227,7 @@
   },
   "Container": {
    "absolute": "boolean",
+   "accessible": "AccessibleProps",
    "afterimage": "AfterimageProps",
    "alignContent": "AlignContent",
    "alignItems": "AlignItems",
@@ -334,6 +337,7 @@
   },
   "Sprite": {
    "absolute": "boolean",
+   "accessible": "AccessibleProps",
    "afterimage": "AfterimageProps",
    "alignContent": "AlignContent",
    "alignItems": "AlignItems",
@@ -440,6 +444,7 @@
   },
   "Text": {
    "absolute": "boolean",
+   "accessible": "AccessibleProps",
    "afterimage": "AfterimageProps",
    "alignContent": "AlignContent",
    "alignItems": "AlignItems",
@@ -651,6 +656,7 @@
   },
   "Rect": {
    "absolute": "boolean",
+   "accessible": "AccessibleProps",
    "afterimage": "AfterimageProps",
    "alignContent": "AlignContent",
    "alignItems": "AlignItems",
@@ -751,6 +757,7 @@
   },
   "Circle": {
    "absolute": "boolean",
+   "accessible": "AccessibleProps",
    "afterimage": "AfterimageProps",
    "alignContent": "AlignContent",
    "alignItems": "AlignItems",
@@ -852,6 +859,7 @@
   },
   "Ellipse": {
    "absolute": "boolean",
+   "accessible": "AccessibleProps",
    "afterimage": "AfterimageProps",
    "alignContent": "AlignContent",
    "alignItems": "AlignItems",
@@ -952,6 +960,7 @@
   },
   "Triangle": {
    "absolute": "boolean",
+   "accessible": "AccessibleProps",
    "afterimage": "AfterimageProps",
    "alignContent": "AlignContent",
    "alignItems": "AlignItems",
@@ -1053,6 +1062,7 @@
   },
   "Graphics": {
    "absolute": "boolean",
+   "accessible": "AccessibleProps",
    "afterimage": "AfterimageProps",
    "alignContent": "AlignContent",
    "alignItems": "AlignItems",
@@ -1153,6 +1163,7 @@
   },
   "Svg": {
    "absolute": "boolean",
+   "accessible": "AccessibleProps",
    "afterimage": "AfterimageProps",
    "alignContent": "AlignContent",
    "alignItems": "AlignItems",
@@ -1255,6 +1266,7 @@
   },
   "Mesh": {
    "absolute": "boolean",
+   "accessible": "AccessibleProps",
    "afterimage": "AfterimageProps",
    "alignContent": "AlignContent",
    "alignItems": "AlignItems",
@@ -1358,6 +1370,7 @@
   },
   "TilingSprite": {
    "absolute": "boolean",
+   "accessible": "AccessibleProps",
    "afterimage": "AfterimageProps",
    "alignContent": "AlignContent",
    "alignItems": "AlignItems",
@@ -1564,6 +1577,7 @@
   },
   "NineSliceSprite": {
    "absolute": "boolean",
+   "accessible": "AccessibleProps",
    "afterimage": "AfterimageProps",
    "alignContent": "AlignContent",
    "alignItems": "AlignItems",
@@ -1684,6 +1698,7 @@
    "worldWidth": "number"
   },
   "Button": {
+   "accessible": "AccessibleProps",
    "alpha": "number",
    "background": "any",
    "children": "Element<ComponentInstance>[]",
@@ -1708,6 +1723,7 @@
   },
   "Joystick": {
    "absolute": "boolean",
+   "accessible": "AccessibleProps",
    "afterimage": "AfterimageProps",
    "alignContent": "AlignContent",
    "alignItems": "AlignItems",
@@ -1817,6 +1833,7 @@
   },
   "Navigation": {
    "absolute": "boolean",
+   "accessible": "AccessibleProps",
    "afterimage": "AfterimageProps",
    "alignContent": "AlignContent",
    "alignItems": "AlignItems",
@@ -1921,6 +1938,7 @@
   },
   "FocusContainer": {
    "absolute": "boolean",
+   "accessible": "AccessibleProps",
    "afterimage": "AfterimageProps",
    "alignContent": "AlignContent",
    "alignItems": "AlignItems",

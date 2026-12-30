@@ -1,3 +1,4 @@
+import type { AccessibleProps } from "../../directives/Accessible";
 import * as PIXI from "pixi.js";
 import { SignalOrPrimitive } from ".";
 import { DragProps } from "../../directives/Drag";
@@ -115,6 +116,8 @@ export interface DisplayObjectProps {
     layer?: SignalOrPrimitive<string | undefined>;
     /** Name of this element for `<Capture of="name" />` and `captureImage('name')`. */
     captureAs?: SignalOrPrimitive<string | undefined>;
+    /** Gives the element to the keyboard and to the screen readers */
+    accessible?: AccessibleProps;
 
     // Events
     click?: PIXI.FederatedEventHandler;
