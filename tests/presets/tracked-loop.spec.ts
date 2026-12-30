@@ -161,22 +161,24 @@ describe("Weather replaces its effect", () => {
 });
 
 describe("FogOfWar in a tracked loop", () => {
-  test("keeps its texture and its controller, and takes the new props", async () => {
+  test("keeps its picture and its controller, and takes the new props", async () => {
     const controller = createFogOfWarController();
     const props = { mapWidth: 256, mapHeight: 256, controller };
     const { instance, give } = await mountTracked(FogOfWar, {
       ...props,
       visionSources: [{ x: 40, y: 40, radius: 40 }],
     });
-    const { texture } = instance;
+    const [mesh] = instance.children;
+    const { shader } = mesh;
     await vi.waitFor(() => expect(controller.isVisibleAt(40, 40)).toBe(true));
 
     give({ ...props, mapWidth: 512, visionSources: [{ x: 200, y: 200, radius: 40 }] });
 
-    expect(instance.texture).toBe(texture);
+    expect(instance.children[0]).toBe(mesh);
+    expect(mesh.shader).toBe(shader);
     await vi.waitFor(() => expect(controller.isVisibleAt(200, 200)).toBe(true));
     expect(controller.isVisibleAt(40, 40)).toBe(false);
-    expect(instance.width).toBe(512);
+    await vi.waitFor(() => expect(mesh.width).toBe(512));
   });
 
   test("keeps the places already explored", async () => {
