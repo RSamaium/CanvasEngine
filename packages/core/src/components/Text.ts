@@ -7,6 +7,7 @@ import { Signal } from "@signe/reactive";
 import { on, isTrigger } from "../engine/trigger";
 import type { Howl } from "howler";
 import { howler, pretext, withLibrary } from "../engine/libraries";
+import { isGradient, isImageFill, toFill, type Fill } from "../utils/fills";
 import { letterFunction, LetterView, type LetterFunction, type Letters } from "../utils/letters";
 import type { SignalOrPrimitive } from "./types";
 
@@ -21,8 +22,9 @@ enum TextEffect {
 
 export interface TextProps extends DisplayObjectProps {
   text?: string;
-  style?: Partial<TextStyle>;
-  color?: string;
+  style?: Partial<Omit<TextStyle, "fill">> & { fill?: any };
+  /** A color, a gradient or an image */
+  color?: SignalOrPrimitive<Fill>;
   size?: string | number;
   fontFamily?: string;
   typewriter?: {
@@ -142,10 +144,18 @@ class CanvasText extends DisplayObject(PixiText) {
       this.updateLayout();
     }
     if (props.style) {
-      this.applyTextStyle(props.style);
+      const { fill } = props.style;
+      if (isGradient(fill) || isImageFill(fill)) {
+        const { fill: _fill, ...style } = props.style;
+        this.applyTextStyle(style);
+        this.setFill(this.getElement()?.props.style?.fill ?? fill);
+      } else {
+        this.applyTextStyle(props.style);
+      }
     }
     if (props.color) {
-      this.style.fill = props.color;
+      // A gradient can come with only the color which changed
+      this.setFill(this.getElement()?.props.color ?? props.color);
     }
     if (props.size) {
       this.style.fontSize = props.size;
@@ -203,6 +213,15 @@ class CanvasText extends DisplayObject(PixiText) {
     // Not drawn: Pixi only has to measure it again
     this._didViewChangeTick++;
     this._boundsDirty = true;
+  }
+
+  private fillRequest = 0;
+
+  private setFill(color: any) {
+    const request = ++this.fillRequest;
+    this.style.fill = toFill(color, () => {
+      if (!this.destroyed && request === this.fillRequest) this.setFill(color);
+    }, "text");
   }
 
   get onCompleteCallback() {
@@ -264,7 +283,7 @@ class CanvasText extends DisplayObject(PixiText) {
     this.setMeasuredLayout(width, height);
   }
 
-  private applyTextStyle(style: Partial<TextStyle>) {
+  private applyTextStyle(style: any) {
     const assign = (this.style as TextStyle & { assign?: (values: any) => TextStyle }).assign;
     if (typeof assign === "function") {
       assign.call(this.style, style);

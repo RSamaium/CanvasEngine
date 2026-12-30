@@ -17,6 +17,7 @@ export { useAssets, preloadAssets, type AssetList, type LoadedAssets } from './h
 export { useFocusIndex, useFocusedElement, useFocusChange } from './hooks/useFocus'
 export * from './utils/Ease'
 export * from './utils/RadialGradient'
+export { gradient, type Fill, type GradientFill, type ImageFill } from './utils/fills'
 export * from './utils/tabindex'
 export { captureImage, type CaptureImageOptions, type CaptureOptions, type CaptureRect } from './utils/capture'
 export * from './components/DisplayObject'
