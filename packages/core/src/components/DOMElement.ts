@@ -345,7 +345,7 @@ export class CanvasDOMElement {
       return;
     }
 
-    const childElement = child?.componentInstance?.element;
+    const childElement = (child?.toDom?.() ?? child)?.componentInstance?.element;
     if (childElement) {
       this.element.appendChild(childElement);
       return;
