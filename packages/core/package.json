@@ -8,10 +8,12 @@
     "./dist/index.js",
     "./dist/index.global.js",
     "./dist/directives/**",
+    "./dist/engine/layoutLibrary.js",
     "./dist/vendor/@pixi/**",
     "./dist/vendor/joypad.js/**",
     "./src/index.ts",
-    "./src/directives/**"
+    "./src/directives/**",
+    "./src/engine/layoutLibrary.ts"
   ],
   "scripts": {
     "build": "vite build",

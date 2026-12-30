@@ -204,6 +204,22 @@ export function hasLayoutNodeProps(props: Props): boolean {
   ) {
     return true;
   }
+  return hasItemLayoutProps(props);
+}
+
+const TRANSFORM_PROPS = ["scale", "rotation", "angle", "skew", "pivot"] as const;
+
+/** `@pixi/layout` turns and scales a box around its center: the element is not at the same place without it. */
+export function hasTransformProps(props: Props): boolean {
+  return hasDefinedProp(props, TRANSFORM_PROPS);
+}
+
+/** Whether the canvas itself changes the place of its children: its size does not. */
+export function hasRootLayoutProps(props: Props): boolean {
+  return hasDefinedProp(props, CONTAINER_LAYOUT_PROPS) || hasItemLayoutProps(props);
+}
+
+function hasItemLayoutProps(props: Props): boolean {
   for (let i = 0; i < ITEM_LAYOUT_PROPS.length; i++) {
     const key = ITEM_LAYOUT_PROPS[i];
     if (key === "border" ? isLayoutBorder(props.border) : props[key] !== undefined) return true;

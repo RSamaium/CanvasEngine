@@ -3,9 +3,7 @@ import { Observable, Subscription } from "rxjs";
 import { ComponentFunction, h } from "./signal";
 import { useProps } from '../hooks/useProps';
 import { configureTeardown, registerComponent, type TeardownOptions } from './reactive';
-import { installLayoutIdlePatch } from './layoutIdlePatch';
-import { installLayoutVisibilityPatch } from './layoutVisibilityPatch';
-import { ensureYoga } from './yoga';
+import { layoutsReady, loadLayout, loadLayoutWhenNeeded, registerRenderer } from './layoutLoader';
 
 /**
  * Extended options for bootstrapCanvas that includes component registration configuration.
@@ -21,7 +19,11 @@ export interface BootstrapOptions extends ApplicationOptions {
   };
   /** @deprecated Has no effect: each component registers itself when it is imported */
   autoRegister?: boolean;
-  enableLayout?: boolean; // true by default
+  /**
+   * When the layout library is downloaded: with the first element which needs it by default, before the start with `true`,
+   * never with `false`.
+   */
+  enableLayout?: boolean;
   teardown?: Partial<TeardownOptions>;
 }
 
@@ -54,8 +56,7 @@ type BootstrapResult = {
  * // With mocks for testing
  * import { mockComponents } from '@canvasengine/testing';
  * await bootstrapCanvas(rootElement, MyComponent, {
- *   components: mockComponents,
- *   autoRegister: false
+ *   components: mockComponents
  * });
  * ```
  */
@@ -68,12 +69,8 @@ export const bootstrapCanvas = async (rootElement: HTMLElement | null, canvas: C
   const layoutOptions = (appOptions as ApplicationOptions & {
     layout?: { throttle?: number };
   }).layout;
-  if (enableLayout !== false) {
-    const layoutModule = await import('@pixi/layout');
-    await ensureYoga();
-    installLayoutVisibilityPatch();
-    installLayoutIdlePatch(layoutModule);
-  }
+  if (enableLayout) await loadLayout();
+  else if (enableLayout !== false) await loadLayoutWhenNeeded();
   
   // Each component registers itself when it is imported, so a game only contains the ones it uses.
   // The given ones come after, and replace them
@@ -93,6 +90,7 @@ export const bootstrapCanvas = async (rootElement: HTMLElement | null, canvas: C
     },
   } as unknown as Partial<ApplicationOptions>;
   await app.init(initOptions);
+  if (enableLayout !== false) await registerRenderer(app.renderer, (initOptions as any).layout);
 
   const renderCanvasElement = (canvasElement: any) => {
     if (canvasElement.tag != 'Canvas') {
@@ -129,7 +127,7 @@ export const bootstrapCanvas = async (rootElement: HTMLElement | null, canvas: C
 
             if (!resolved) {
               resolved = true;
-              Promise.resolve().then(() => {
+              layoutsReady().then(() => {
                 resolve({
                   ...result,
                   hmrSubscription
@@ -145,5 +143,7 @@ export const bootstrapCanvas = async (rootElement: HTMLElement | null, canvas: C
     });
   }
 
-  return renderCanvasElement(await canvasElement);
+  const result = renderCanvasElement(await canvasElement);
+  await layoutsReady();
+  return result;
 };

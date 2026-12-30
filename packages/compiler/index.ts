@@ -47,7 +47,7 @@ function matchesAnyModule(id: string, modules: string[]): boolean {
 }
 
 /** The libraries CanvasEngine loads with an `import()`: they must stay out of its chunk. */
-const LOADED_LATER = /\/canvasengine\/dist\/vendor\/(?:howler|joypad\.js|@chenglou\/pretext)\//;
+const LOADED_LATER = /\/canvasengine\/dist\/vendor\/(?:howler|joypad\.js|@chenglou\/pretext|@pixi\/layout|yoga-layout)\//;
 
 /**
  * Groups CanvasEngine and Pixi runtime modules into stable production chunks.
