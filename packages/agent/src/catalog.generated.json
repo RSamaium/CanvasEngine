@@ -460,6 +460,7 @@
    "height": "Size",
    "justifyContent": "JustifyContent",
    "left": "Size",
+   "letters": "Letters | Signal<Letters | null | undefined> | AnimatedSignal<Letters | null | undefined>",
    "margin": "EdgeSizeValue",
    "maxHeight": "Size",
    "maxWidth": "Size",
