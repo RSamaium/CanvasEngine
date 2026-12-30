@@ -28,6 +28,7 @@ export const dependencyConfig = {
     "Sprite", 
     "Text",
     "BitmapText",
+    "HTMLText",
     "Viewport",
     "Capture",
     "Graphics",

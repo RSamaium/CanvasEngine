@@ -111,6 +111,10 @@ const guideMenu = [
         link: "/components/bitmap-text",
       },
       {
+        text: "HTMLText",
+        link: "/components/html-text",
+      },
+      {
         text: "Button",
         link: "/components/button",
       },

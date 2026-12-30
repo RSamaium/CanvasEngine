@@ -140,6 +140,7 @@ export class CanvasDOMContainer extends DisplayObject(PixiDOMContainer) {
     "Video",
     "Text",
     "BitmapText",
+    "HTMLText",
     "TilingSprite",
     "Particles",
     "Viewport",
