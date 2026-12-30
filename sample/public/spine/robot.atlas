@@ -1,0 +1,17 @@
+robot.png
+size:256,64
+filter:Linear,Linear
+head
+bounds:1,1,44,36
+body
+bounds:48,1,40,46
+arm
+bounds:91,1,14,38
+leg
+bounds:108,1,16,36
+sword
+bounds:127,1,12,58
+armor-head
+bounds:142,1,50,44
+armor-body
+bounds:195,1,48,52

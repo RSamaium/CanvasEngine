@@ -1,0 +1,35 @@
+{
+  "name": "@canvasengine/spine",
+  "version": "2.4.2",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/RSamaium/CanvasEngine.git"
+  },
+  "description": "Spine skeletal animations for CanvasEngine",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite build --watch"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "peerDependencies": {
+    "@esotericsoftware/spine-pixi-v8": "^4.2.0",
+    "canvasengine": "workspace:^",
+    "pixi.js": "^8.16.0"
+  },
+  "devDependencies": {
+    "@esotericsoftware/spine-pixi-v8": "^4.3.17",
+    "canvasengine": "workspace:*",
+    "pixi.js": "^8.19.0",
+    "typescript": "^6.0.3",
+    "vite": "^8.0.10",
+    "vite-plugin-dts": "^4.5.4"
+  },
+  "type": "module"
+}

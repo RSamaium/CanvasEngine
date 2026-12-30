@@ -1,0 +1,38 @@
+<Canvas backgroundColor="#16202e">
+  <Container>
+    <Text text={label} x={30} y={24} size={16} color="#8fa7c1" />
+    <Rect x={30} y={330} width={620} height={3} color="#33465d" />
+    <Spine {...robot} x={140} y={330} scale={1.6} animation={state} skin={skin} loop={loops} onComplete={finished} onEvent={hit} />
+    <Spine {...robot} x={320} y={330} animation="walk" skin="armor" speed={0.5} />
+    <Spine {...robot} x={440} y={330} animation="walk" speed={2} scale={{ x: -1, y: 1 }} />
+    <Spine {...robot} x={560} y={330} animation="idle" playing={false} tint="#ff9d9d" />
+    @for (choice of choices) {
+      <Container x={choice.x} y={360} click={choice.click} cursor="pointer">
+        <Rect width={90} height={34} color="#2a3b52" borderRadius={8} />
+        <Text text={choice.name} x={14} y={8} size={15} color="#ffffff" />
+      </Container>
+    }
+  </Container>
+</Canvas>
+
+<script>
+  import { computed, signal } from "canvasengine";
+  import { Spine } from "@canvasengine/spine";
+
+  const robot = { skeleton: "/spine/robot.json", atlas: "/spine/robot.atlas" };
+  const state = signal("idle");
+  const loops = computed(() => state() !== "attack");
+  const skin = signal("default");
+  const hits = signal(0);
+  const label = computed(() => `animation: ${state()}, skin: ${skin()}, hits: ${hits()}`);
+  const finished = (name) => {
+    if (name === "attack") state.set("idle");
+  };
+  const hit = () => hits.update((count) => count + 1);
+  const choices = [
+    { name: "idle", x: 30, click: () => state.set("idle") },
+    { name: "walk", x: 130, click: () => state.set("walk") },
+    { name: "attack", x: 230, click: () => state.set("attack") },
+    { name: "skin", x: 330, click: () => skin.update((name) => (name === "armor" ? "default" : "armor")) },
+  ];
+</script>

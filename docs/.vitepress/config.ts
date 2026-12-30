@@ -115,6 +115,10 @@ const guideMenu = [
         link: "/components/video",
       },
       {
+        text: "Spine",
+        link: "/components/spine",
+      },
+      {
         text: "Mesh",
         link: "/components/mesh",
       },

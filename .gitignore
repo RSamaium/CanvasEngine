@@ -31,4 +31,5 @@ coverage
 sample/public/*
 !sample/public/back.png
 !sample/public/hud-avatar.png
+!sample/public/spine/
 benchmarks/results

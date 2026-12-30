@@ -203,6 +203,27 @@ importers:
         specifier: ^4.5.4
         version: 4.5.4(@types/node@25.6.0)(rollup@4.43.0)(supports-color@8.1.1)(typescript@6.0.3)(vite@8.0.10(@types/node@25.6.0)(esbuild@0.27.1)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.3))
 
+  packages/spine:
+    devDependencies:
+      '@esotericsoftware/spine-pixi-v8':
+        specifier: ^4.3.17
+        version: 4.3.17(pixi.js@8.19.0)
+      canvasengine:
+        specifier: workspace:*
+        version: link:../core
+      pixi.js:
+        specifier: ^8.19.0
+        version: 8.19.0
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+      vite:
+        specifier: ^8.0.10
+        version: 8.0.10(@types/node@25.6.0)(esbuild@0.27.1)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.3)
+      vite-plugin-dts:
+        specifier: ^4.5.4
+        version: 4.5.4(@types/node@25.6.0)(rollup@4.43.0)(supports-color@8.1.1)(typescript@6.0.3)(vite@8.0.10(@types/node@25.6.0)(esbuild@0.27.1)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.3))
+
   packages/testing:
     dependencies:
       canvasengine:
@@ -636,6 +657,17 @@ packages:
   '@eslint/plugin-kit@0.7.1':
     resolution: {integrity: sha512-rZAP3aVgB9ds9KOeUSL+zZ21hPmo8dh6fnIFwRQj5EAZl9gzR7wxYbYXYysAM8CTqGmUGyp2S4kUdV17MnGuWQ==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
+
+  '@esotericsoftware/spine-canvas@4.3.17':
+    resolution: {integrity: sha512-sU5aRFhbhLkasnWX7pSMLarM8ZYqws1Yuc5iNr3NK2Ca5RLkk4Kq9MJAkt/enThv9iEwn07Ccg5pgiXJKx4BAw==}
+
+  '@esotericsoftware/spine-core@4.3.17':
+    resolution: {integrity: sha512-y4D0vR98umvmVFEOLqZYY28wAFq1flyXc82lcuZFFRRyD30TYGzkc42oscMvagNa6Jp//QFyA3jdWz12fwsUsA==}
+
+  '@esotericsoftware/spine-pixi-v8@4.3.17':
+    resolution: {integrity: sha512-0Eks3cyI5f7w2W7lTVYga4NcO7XRk683On9wAnBPGhirsCuNG3sorIrnYDZlMk+L4RjFMhIPctnDYK8MFM7XHg==}
+    peerDependencies:
+      pixi.js: ^8.16.0
 
   '@exodus/bytes@1.15.0':
     resolution: {integrity: sha512-UY0nlA+feH81UGSHv92sLEPLCeZFjXOuHhrIo0HQydScuQc8s0A7kL/UdgwgDq8g8ilksmuoF35YVTNphV2aBQ==}
@@ -3466,6 +3498,17 @@ snapshots:
     dependencies:
       '@eslint/core': 1.2.1
       levn: 0.4.1
+
+  '@esotericsoftware/spine-canvas@4.3.17':
+    dependencies:
+      '@esotericsoftware/spine-core': 4.3.17
+
+  '@esotericsoftware/spine-core@4.3.17': {}
+
+  '@esotericsoftware/spine-pixi-v8@4.3.17(pixi.js@8.19.0)':
+    dependencies:
+      '@esotericsoftware/spine-canvas': 4.3.17
+      pixi.js: 8.19.0
 
   '@exodus/bytes@1.15.0': {}
 
