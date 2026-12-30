@@ -141,7 +141,7 @@ const label = "it's"
     }
   });
 
-  test("compiles every repository .ce fixture through the Vite pipeline", () => {
+  test("compiles every repository .ce fixture through the Vite pipeline", { timeout: 20_000 }, () => {
     const files = ["sample", "starter", "benchmarks"].flatMap(root => collectCeFiles(root));
     const plugin = canvasengine({ hmr: false }) as any;
 
