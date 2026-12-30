@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { bootstrapCanvas, Canvas, Container, h, signal } from "canvasengine";
+import { bootstrapCanvas, Canvas, computed, Container, h, signal } from "canvasengine";
 import { FogOfWar, createFogOfWarController } from "../../packages/presets/src/FogOfWar";
 import { createFogOfWarShader } from "../../packages/presets/src/fogOfWarShader";
 
@@ -130,5 +130,88 @@ describe("FogOfWar", () => {
     const { uniforms } = await mountFog({});
     const { fragment } = createFogOfWarShader();
     for (const name of Object.keys(uniforms())) expect(fragment).toMatch(new RegExp(`uniform \\w+ ${name};`));
+  });
+
+  describe("walls", () => {
+    const rows = [
+      "..........",
+      "..........",
+      "....#.....",
+      "....#.....",
+      "....#.....",
+      "..........",
+      "..........",
+      "..........",
+    ];
+    const isWall = (x: number, y: number) => rows[y][x] === "#";
+    const center = (tile: number) => tile * 32 + 16;
+    const see = async (obstacleMap: any, sources = [{ x: center(2), y: center(3), radius: 300 }]) => {
+      const controller = createFogOfWarController();
+      await mountFog({ controller, edgeSoftness: 0, obstacleMap, visionSources: sources });
+      return (x: number, y: number) => controller.stateAt(center(x), center(y));
+    };
+
+    test("hide what is behind them, for the controller too", async () => {
+      const at = await see(isWall);
+      expect(at(3, 3)).toBe("visible");
+      expect(at(4, 3)).toBe("visible");
+      expect(at(6, 3)).toBe("unknown");
+      expect(at(4, 0)).toBe("visible");
+      expect(at(5, 7)).toBe("visible");
+    });
+
+    test("can be the rows of a map, a signal, or a function in a signal", async () => {
+      const map = rows.map((row) => [...row].map((tile) => (tile === "#" ? 1 : 0)));
+      for (const obstacleMap of [map, signal(map), computed(() => map), computed(() => isWall)]) {
+        const at = await see(obstacleMap);
+        expect([at(4, 3), at(6, 3)]).toEqual(["visible", "unknown"]);
+      }
+    });
+
+    test("another source sees behind them", async () => {
+      const at = await see(isWall, [
+        { x: center(2), y: center(3), radius: 300 },
+        { x: center(7), y: center(3), radius: 80 },
+      ]);
+      expect(at(6, 3)).toBe("visible");
+    });
+
+    test("follow a door which opens", async () => {
+      const open = signal(false);
+      const controller = createFogOfWarController();
+      await mountFog({
+        controller,
+        edgeSoftness: 0,
+        obstacleMap: (x: number, y: number) => isWall(x, y) && !(open() && y === 3),
+        visionSources: [{ x: center(2), y: center(3), radius: 300 }],
+      });
+      expect(controller.stateAt(center(6), center(3))).toBe("unknown");
+      open.set(true);
+      await vi.waitFor(() => expect(controller.stateAt(center(6), center(3))).toBe("visible"));
+    });
+
+    test("are all seen from inside a room, with its corners, and nothing outside", async () => {
+      const room = (x: number, y: number) => x === 1 || x === 8 || y === 1 || y === 6;
+      const inside = (x: number, y: number) => x >= 1 && x <= 8 && y >= 1 && y <= 6;
+      const at = await see((x: number, y: number) => inside(x, y) && room(x, y), [{ x: 90, y: 75, radius: 900 }]);
+      for (let y = 0; y < 8; y++) {
+        for (let x = 0; x < 10; x++) expect([x, y, at(x, y)]).toEqual([x, y, inside(x, y) ? "visible" : "unknown"]);
+      }
+    });
+
+    test("let nothing through two walls which touch by an angle", async () => {
+      const diagonal = (x: number, y: number) => x + y === 7;
+      const at = await see(diagonal, [{ x: center(1), y: center(1), radius: 900 }]);
+      for (let y = 0; y < 8; y++) {
+        for (let x = 0; x < 10; x++) if (x + y > 7) expect([x, y, at(x, y)]).toEqual([x, y, "unknown"]);
+      }
+    });
+
+    test("are only asked for the tiles of the map", async () => {
+      const asked = vi.fn((x: number, y: number) => isWall(x, y));
+      await see(asked, [{ x: -40, y: 300, radius: 900 }]);
+      expect(asked).toHaveBeenCalled();
+      expect(asked.mock.calls.every(([x, y]) => x >= 0 && y >= 0 && x < 10 && y < 8)).toBe(true);
+    });
   });
 });

@@ -21,6 +21,7 @@ export const EXAMPLES: ExampleDefinition[] = [
   { slug: 'flex', title: 'Flex Layout', load: () => import('./flex.ce') },
   { slug: 'focus-navigation-dom', title: 'Focus Navigation · DOM', load: () => import('./focus-navigation-dom.ce') },
   { slug: 'fog-of-war', title: 'Fog of War', load: () => import('./fogofwar.ce') },
+  { slug: 'fog-walls', title: 'Fog of War · Walls', load: () => import('./fog-walls.ce') },
   { slug: 'footprints', title: 'Footprints', load: () => import('./footprints.ce') },
   { slug: 'freeze', title: 'Freeze System', load: () => import('./freeze.ce') },
   { slug: 'fx', title: 'FX Presets', load: () => import('./fx.ce') },

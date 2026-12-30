@@ -58,6 +58,7 @@ It works well inside `Viewport`, supports smooth rendering, and can expose visib
 | `edgeSoftness` | `number \| Signal<number>` | `22` | Soft transition width (pixels) around vision circles |
 | `visionSources` | `Array<VisionSource> \| Signal<Array<VisionSource>>` | `[]` | Vision emitters |
 | `updateHz` | `number \| Signal<number>` | `15` | Fog recomputation frequency |
+| `obstacleMap` | `(tileX, tileY) => boolean`, rows of a map, or a signal of them | none | Tiles which block the vision, see [Walls](#walls) |
 | `clouds` | `number \| Signal<number>` | `1` | How much the clouds are drawn, from `0` (a plain color, faster) to `1` |
 | `cloudColor` | `string \| number \| Signal` | `'#4a5a74'` | Light color of the clouds |
 | `edgeNoise` | `number \| Signal<number>` | `1` | How irregular the border of the vision is, from `0` (a perfect circle) to `1` |
@@ -66,6 +67,38 @@ It works well inside `Viewport`, supports smooth rendering, and can expose visib
 | `initialExplored` | `boolean \| Signal<boolean>` | `false` | Reveal all as explored on start |
 | `controller` | `FogOfWarController` | none | Exposes `clarityAt/isVisibleAt/stateAt` for object visibility logic |
 | `zIndex` | `number \| Signal<number>` | inherited | Render order. The other display props, such as `alpha`, are forwarded too |
+
+### Walls
+
+By default, the vision goes through everything. Give `obstacleMap` to hide what is behind the walls:
+
+```html
+<FogOfWar
+  mapWidth={worldWidth}
+  mapHeight={worldHeight}
+  tileSize={32}
+  visionSources={visionSources}
+  obstacleMap={isWall}
+/>
+
+<script>
+  const isWall = (tileX, tileY) => map[tileY][tileX] === 1
+</script>
+```
+
+The function gets the column and the row of a tile of `tileSize` pixels. It is only called for the tiles of the map which are near
+a vision source.
+
+When your map only has `0` for the free tiles, give its rows directly: `obstacleMap={map}`.
+
+The walls are read again `updateHz` times per second. So a door only has to change the answer:
+
+```js
+const isOpen = signal(false)
+const isWall = (tileX, tileY) => map[tileY][tileX] === 1 || (map[tileY][tileX] === 2 && !isOpen())
+```
+
+A wall is seen, but not what is behind it. The controller follows the walls too: an enemy behind a wall is not visible.
 
 ### Other Looks
 
@@ -172,4 +205,5 @@ Directive options:
 - The clouds change the color of the fog, never its opacity: an opaque fog hides the map completely.
 - Use `computed()` for `visionSources` so updates track unit movement naturally.
 - For draw order over gameplay, set `Viewport sortableChildren={true}` and a high `zIndex` on `FogOfWar`.
-- Current version uses circle vision per source (no LOS occlusion blocking yet).
+- With `obstacleMap`, the irregular border shows a few pixels of what is behind the walls. Use a small `edgeNoise`, such as `0.3`, or `0` for exact shadows.
+- The walls are full tiles: a wall thinner than a tile is not supported.

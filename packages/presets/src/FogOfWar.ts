@@ -1,6 +1,7 @@
-import { computed, h, Mesh, signal, tick } from "canvasengine";
+import { computed, h, isSignal, Mesh, signal, tick } from "canvasengine";
 import { BufferImageSource, Geometry, Shader, UniformGroup } from "pixi.js";
 import { createFogOfWarShader, fogNoise } from "./fogOfWarShader";
+import { FogWalls, type FogObstacles } from "./fogOfWarWalls";
 import { useReplaceableProps } from "./replaceableProps";
 import { toColorNumber } from "./Weathers/particles";
 import { Root } from "./Weathers/view";
@@ -47,7 +48,11 @@ type FogOfWarProps = {
   /** Milliseconds for a place to appear or to go back into the fog. The controller does not wait. Default: `250` */
   fadeTime?: number | (() => number);
   controller?: FogOfWarController | (() => FogOfWarController);
-  obstacleMap?: unknown;
+  /**
+   * The tiles of `tileSize` pixels which block the vision: `(tileX, tileY) => boolean`, or the rows of the map, where `0` is
+   * free. It is read again at each update, so a door can open.
+   */
+  obstacleMap?: FogObstacles | (() => FogObstacles);
   [key: string]: unknown;
 };
 
@@ -164,8 +169,16 @@ const resolveSources = (input: VisionSource[] | (() => VisionSource[])) => {
   return raw;
 };
 
+/** `obstacleMap` can be a function to call for each tile: the reader of the props must not call it to get its value. */
+const keepObstacleMap = (options: any): any => {
+  const given = (isSignal(options) ? options() : options) ?? {};
+  const { obstacleMap } = given;
+  if (obstacleMap === undefined) return given;
+  return { ...given, obstacleMap: () => (isSignal(obstacleMap) ? obstacleMap() : obstacleMap) };
+};
+
 export function FogOfWar(options: FogOfWarProps) {
-  const { props, rest } = useReplaceableProps(options, {
+  const { props, rest } = useReplaceableProps(keepObstacleMap(options), {
     mapWidth: undefined,
     mapHeight: undefined,
     tileSize: 32,
@@ -202,8 +215,8 @@ export function FogOfWar(options: FogOfWarProps) {
     obstacleMap,
   } = props;
 
-  // Placeholder for phase 2 LOS support with blocking tiles.
-  void obstacleMap;
+  const walls = new FogWalls();
+  let hasWalls = false;
 
   let fogSource: BufferImageSource | null = null;
   let pixelData = new Uint8Array(4);
@@ -509,9 +522,10 @@ export function FogOfWar(options: FogOfWarProps) {
         if (clarity <= 0.001) continue;
 
         const index = ty * gridWidth + tx;
-        if (clarity > visibilityNow[index]) {
-          visibilityNow[index] = clarity;
-        }
+        // Another source already shows it: no need to look for walls
+        if (clarity <= visibilityNow[index]) continue;
+        if (hasWalls && !walls.isSeen(x, y, centerX, centerY)) continue;
+        visibilityNow[index] = clarity;
         if (clarity > memory[index]) memory[index] = clarity;
         if (clarity > 0.02) explored[index] = 1;
       }
@@ -526,6 +540,7 @@ export function FogOfWar(options: FogOfWarProps) {
     visionRect = emptyRect();
     const sources = resolvedSources ?? resolveVisionSources();
     const featherCells = resolveEdgeSoftness() / cachedCellSize;
+    hasWalls = walls.reset(obstacleMap(), cachedTileSize, cachedMapWidth, cachedMapHeight);
     for (let i = 0; i < sources.length; i++) {
       drawVisionCircle(sources[i], featherCells);
     }
