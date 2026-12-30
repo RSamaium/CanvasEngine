@@ -24,9 +24,13 @@ Text to display.
 
 ### color
 
-`color?: string`
+`color?: string | gradient | image`
 
-Text color. This is a shortcut for `style.fill`.
+Text color. This is a shortcut for `style.fill`. It can be [a gradient or an image](/concepts/fills):
+
+```html
+<Text text="Victory" size={60} color={{ from: '#ffe259', to: '#ff5f3c' }} />
+```
 
 ### size
 

@@ -66,6 +66,10 @@ const guideMenu = [
       }
     ],
   },
+      {
+        text: "Gradients and patterns",
+        link: "/concepts/fills",
+      },
   {
     text: "Components",
     collapsed: false,
