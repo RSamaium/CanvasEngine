@@ -10,6 +10,7 @@ import { ComponentInstance, DisplayObject } from "./DisplayObject";
 import { ComponentFunction, h } from "../engine/signal";
 import { DisplayObjectProps } from "./types/DisplayObject";
 import { CanvasDOMElement, DOMElement } from "./DOMElement";
+import { useDOMSprite } from "./DOMSprite";
 import { isPercent } from "../utils/functions";
 
 
@@ -398,5 +399,6 @@ export interface CanvasDOMContainer extends DisplayObjectProps { }
 registerComponent("DOMContainer", CanvasDOMContainer);
 
 export const DOMContainer: ComponentFunction<any> = (props) => {
+  useDOMSprite();
   return createComponent("DOMContainer", props);
 };

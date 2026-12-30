@@ -1,6 +1,6 @@
 import { isSignal, Signal } from "@signe/reactive";
 import { Subscription } from "rxjs";
-import { createComponent, Element, registerComponent } from "../engine/reactive";
+import { createComponent, Element, isComponentRegistered, registerComponent } from "../engine/reactive";
 import { ComponentFunction } from "../engine/signal";
 import { arrayEquals, fps2ms, isBrowser, isFunction, preciseNow } from "../engine/utils";
 import { DisplayObjectProps } from "./types/DisplayObject";
@@ -1042,6 +1042,11 @@ export class CanvasDOMSprite extends CanvasDOMElement {
 }
 
 registerComponent("DOMSprite", CanvasDOMSprite);
+
+/** A `Sprite` in the DOM becomes a `DOMSprite`, which the game did not import. */
+export const useDOMSprite = () => {
+  if (!isComponentRegistered("DOMSprite")) registerComponent("DOMSprite", CanvasDOMSprite);
+};
 
 export const DOMSprite: ComponentFunction<DOMSpriteProps> = (props) => {
   return createComponent("DOMSprite", props);

@@ -338,8 +338,7 @@ import { bootstrapCanvas } from 'canvasengine';
 import { mockComponents } from '@canvasengine/testing';
 
 await bootstrapCanvas(rootElement, MyComponent, {
-  components: mockComponents,
-  autoRegister: false // Only register the specified (mocked) components
+  components: mockComponents
 });
 ```
 
@@ -355,9 +354,8 @@ await bootstrapCanvas(rootElement, MyComponent, {
   components: {
     Sprite: MockSprite,
     Container: MockContainer,
-    // Other components will be registered normally
-  },
-  autoRegister: true // Register all default components, then override with mocks
+    // The other components register themselves when they are imported
+  }
 });
 ```
 
@@ -372,8 +370,7 @@ import { MockSprite } from '@canvasengine/testing';
 await bootstrapCanvas(rootElement, MyComponent, {
   components: {
     Sprite: MockSprite // Replace Sprite with mock, keep others as real
-  },
-  autoRegister: true // Register all default components first
+  }
 });
 ```
 

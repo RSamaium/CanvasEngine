@@ -2,32 +2,16 @@ import { Application, ApplicationOptions } from "pixi.js";
 import { Observable, Subscription } from "rxjs";
 import { ComponentFunction, h } from "./signal";
 import { useProps } from '../hooks/useProps';
-import { configureTeardown, registerAllComponents, registerComponent, type TeardownOptions } from './reactive';
+import { configureTeardown, registerComponent, type TeardownOptions } from './reactive';
 import { installLayoutIdlePatch } from './layoutIdlePatch';
 import { installLayoutVisibilityPatch } from './layoutVisibilityPatch';
 import { ensureYoga } from './yoga';
-
-// Import all components to ensure they are registered
-// This is done here (not in reactive.ts) to avoid circular dependencies
-// Components register themselves when their modules are imported
-import '../components/Canvas';
-import '../components/Container';
-import '../components/Sprite';
-import '../components/Text';
-import '../components/Graphic';
-import '../components/Mesh';
-import '../components/Viewport';
-import '../components/TilingSprite';
-import '../components/NineSliceSprite';
-import '../components/DOMContainer';
-import '../components/DOMElement';
-import '../components/ParticleEmitter';
 
 /**
  * Extended options for bootstrapCanvas that includes component registration configuration.
  * 
  * @property components - Optional mapping of component names to their classes (can include mocks for testing)
- * @property autoRegister - If true (default), registers all default components before applying custom components. If false, only registers the specified components.
+ * @property autoRegister - No longer used: each component registers itself when it is imported. `registerAllComponents()` registers all of them.
  * @property teardown - How removed element trees are destroyed, see `configureTeardown`.
  * `{ deferred: true }` spreads the destruction of a replaced scene over several frames.
  */
@@ -35,7 +19,8 @@ export interface BootstrapOptions extends ApplicationOptions {
   components?: {
     [name: string]: any; // ComponentClass
   };
-  autoRegister?: boolean; // true by default if components is not provided
+  /** @deprecated Has no effect: each component registers itself when it is imported */
+  autoRegister?: boolean;
   enableLayout?: boolean; // true by default
   teardown?: Partial<TeardownOptions>;
 }
@@ -57,7 +42,7 @@ type BootstrapResult = {
  * 
  * @example
  * ```typescript
- * // Default: all components registered automatically
+ * // The components used by MyComponent register themselves
  * await bootstrapCanvas(rootElement, MyComponent, {
  *   width: 800,
  *   height: 600
@@ -76,7 +61,7 @@ type BootstrapResult = {
  */
 export const bootstrapCanvas = async (rootElement: HTMLElement | null, canvas: ComponentFunction<any>, options?: BootstrapOptions): Promise<BootstrapResult> => {
   // Extract component registration options
-  const { components, autoRegister, enableLayout, teardown, ...appOptions } = options ?? {};
+  const { components, autoRegister: _autoRegister, enableLayout, teardown, ...appOptions } = options ?? {};
   if (teardown) {
     configureTeardown(teardown);
   }
@@ -90,21 +75,12 @@ export const bootstrapCanvas = async (rootElement: HTMLElement | null, canvas: C
     installLayoutIdlePatch(layoutModule);
   }
   
-  // Handle component registration
-  if (components) {
-    if (autoRegister !== false) {
-      // Register all default components first, then override with custom ones
-      registerAllComponents();
-    }
-    // Register the specified components (overriding defaults if autoRegister is true)
-    Object.entries(components).forEach(([name, componentClass]) => {
-      registerComponent(name, componentClass);
-    });
-  } else {
-    // Default behavior: register all components
-    registerAllComponents();
-  }
-  
+  // Each component registers itself when it is imported, so a game only contains the ones it uses.
+  // The given ones come after, and replace them
+  Object.entries(components ?? {}).forEach(([name, componentClass]) => {
+    registerComponent(name, componentClass);
+  });
+
   const app = new Application();
   const initOptions = {
     resizeTo: rootElement,

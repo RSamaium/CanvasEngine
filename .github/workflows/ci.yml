@@ -37,6 +37,8 @@ jobs:
         run: pnpm test
       - name: Install Playwright Chromium
         run: pnpm exec playwright install --with-deps chromium
+      - name: Check the size of the built games
+        run: pnpm test:size --files
       - name: Run Visual Layout Tests
         run: pnpm test:visual
 
