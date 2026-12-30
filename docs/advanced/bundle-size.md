@@ -7,22 +7,16 @@ JavaScript downloaded by three small games, compressed with gzip:
 
 | Game | Size |
 |------|------|
-| `Rect` and `Text` | 247 kB |
-| The same with `Weather` | 276 kB |
-| `Viewport`, a flex layout, `DOMContainer` and `Weather` | 290 kB |
+| `Rect` and `Text` | 189 kB |
+| The same with `Weather` | 217 kB |
+| `Viewport`, a flex layout, `DOMContainer` and `Weather` | 291 kB |
 
-More than half of it is PixiJS.
+About three quarters of the first one is PixiJS. The flex layout of the last one takes 59 kB.
 
 ## Keep it small
 
 - Import components by their name: `import { Weather } from '@canvasengine/presets'`. `import * as presets` followed by `presets[name]`
   keeps all of them.
-- When your game has no flex layout, turn it off. The layout library is then not downloaded, which saves about 58 kB:
-
-```ts
-bootstrapCanvas(root, App, { enableLayout: false })
-```
-
 - Import PixiJS by name too: `import { Sprite } from 'pixi.js'`, or `import * as PIXI` with `PIXI.Sprite`. When the whole `PIXI` object is
   given to something else, as in `window.PIXI = PIXI`, the game contains all of PixiJS (about 85 kB more).
 - Do not import `WebGLRenderer`, `WebGPURenderer` or `CanvasRenderer`: PixiJS loads the right one by itself.
@@ -37,8 +31,35 @@ The browser downloads these libraries the first time an element needs them:
 | howler | 10 kB | a `sound`, the sound of an animation or of a `typewriter` |
 | joypad.js | 2 kB | `controls` |
 | pretext | 14 kB | a `Text` with `wordWrap` |
+| @pixi/layout and Yoga | 59 kB | an element whose place depends on the [layout](#layout) |
 
 Until pretext is there, PixiJS measures the text. The height may change by a few pixels when it arrives.
+
+### Layout
+
+`Canvas` is a flex container. The layout library is downloaded with the first of these elements:
+
+- An element with a layout prop (`display`, `gap`, `margin`, `right`, `flexGrow`…) or a size in percent.
+- Directly in `Canvas`, anything other than a plain container: a `Sprite`, a `Text`, a `Rect`, or a `Container` with a size, a scale, a
+  rotation, a skew or a pivot.
+
+So a game does not need it when its `Canvas` only contains `Container` or `Viewport` elements without these props:
+
+```html
+<Canvas>
+  <Container>
+    <Sprite image="hero.png" x={100} y={50} />
+  </Container>
+</Canvas>
+```
+
+An element which waits for the library is hidden until it has its place. At the start, `bootstrapCanvas` resolves when the layout is
+ready. You can also choose the moment:
+
+```ts
+bootstrapCanvas(root, App, { enableLayout: true })  // before the start: nothing appears later
+bootstrapCanvas(root, App, { enableLayout: false }) // never: the layout props have no effect
+```
 
 ## Components by name
 
