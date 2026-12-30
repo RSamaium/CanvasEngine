@@ -23,7 +23,7 @@ An element loads its own files: `<Sprite image="hero.png" />` appears when `hero
 </script>
 ```
 
-Then `<Sprite image="forest.webp" />` and `sound={{ src: 'forest.mp3' }}` find their file already loaded: use the same path.
+Then `<Sprite image="forest.webp" />` and the `sound` directive with `forest.mp3` find their file already loaded: use the same path.
 
 | Value | Type | Description |
 |-------|------|-------------|
