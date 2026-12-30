@@ -253,6 +253,10 @@ const guideMenu = [
       {
         text: "Compile without Node",
         link: "/advanced/compile-without-node",
+      },
+      {
+        text: "WebGPU",
+        link: "/advanced/webgpu",
       }
     ],
   },
