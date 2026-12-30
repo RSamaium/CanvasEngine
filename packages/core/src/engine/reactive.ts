@@ -117,6 +117,7 @@ const DOM_UNSUPPORTED_TAGS = new Set([
   "Sprite",
   "Video",
   "Text",
+  "BitmapText",
   "TilingSprite",
   "Viewport",
   "NineSliceSprite",
