@@ -11,7 +11,7 @@ export default defineConfig({
       name: 'CanvasEngine'
     },
     rollupOptions: {
-      external: ['pixi.js'],
+      external: ['pixi.js', 'pixi.js/gif'],
       output: [
         // ESM build
         splitOutput(__dirname),

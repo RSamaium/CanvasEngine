@@ -123,6 +123,10 @@ const guideMenu = [
         link: "/components/sprite",
       },
       {
+        text: "Gif",
+        link: "/components/gif",
+      },
+      {
         text: "NineSliceSprite",
         link: "/components/nine-slice-sprite",
       },
