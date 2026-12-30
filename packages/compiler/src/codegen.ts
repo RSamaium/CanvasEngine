@@ -16,6 +16,11 @@ export interface CodegenOptions {
   validateExpression?: (code: string) => void;
   /** Whether an expression calls a function, which makes it reactive. */
   hasFunctionCall?: (code: string) => boolean;
+  /**
+   * Whether the script declares or imports a name. An attribute without value is this variable when it exists, else `true`.
+   * Without this option, it is always the variable.
+   */
+  isDeclared?: (name: string) => boolean;
 }
 
 const EVENT_ATTRIBUTES = new Set([
@@ -74,6 +79,24 @@ export function generateTemplateCode(root: TemplateRoot, options: CodegenOptions
     }
   };
 
+  // Variables of the loops and arrow functions around the element
+  const scopes: string[] = [];
+  const inScope = <T>(names: string, generate: () => T): T => {
+    scopes.push(names);
+    try {
+      return generate();
+    } finally {
+      scopes.pop();
+    }
+  };
+
+  /** `<Gif loop />`: nothing is called `loop`, so it is true. A function cannot be true: a missing one stays an error. */
+  const isFlag = (name: string) =>
+    options.isDeclared !== undefined &&
+    !options.isDeclared(name) &&
+    !scopes.some(names => names.match(/[\w$]+/g)?.some(word => word === name)) &&
+    !EVENT_ATTRIBUTES.has(name) && name !== "draw" && !/^on[A-Z]/.test(name);
+
   const node = (child: TemplateNode | TextNode): string | null => {
     switch (child.type) {
       case "Element": return element(child);
@@ -104,7 +127,7 @@ export function generateTemplateCode(root: TemplateRoot, options: CodegenOptions
           )
           .join(", ")} }`;
       case "ArrowElement":
-        return `${valueNode.params ? `(${valueNode.params}) =>` : "() =>"} ${node(valueNode.body)}`;
+        return `${valueNode.params ? `(${valueNode.params}) =>` : "() =>"} ${inScope(valueNode.params ?? "", () => node(valueNode.body))}`;
       default:
         return node(valueNode);
     }
@@ -139,7 +162,9 @@ export function generateTemplateCode(root: TemplateRoot, options: CodegenOptions
       case "StaticAttribute":
         return `${formatAttributeName(attributeNode.name)}: ${quoteSingleString(attributeNode.value)}`;
       case "ShorthandAttribute":
-        return formatAttributeName(attributeNode.name);
+        return isFlag(attributeNode.name)
+          ? `${formatAttributeName(attributeNode.name)}: true`
+          : formatAttributeName(attributeNode.name);
       case "SpreadAttribute":
         if (attributeNode.validate) {
           validateAttributeExpression("spread", attributeNode.code, attributeNode.location);
@@ -287,7 +312,7 @@ export function generateTemplateCode(root: TemplateRoot, options: CodegenOptions
     const iterable = hasFunctionCall(forNode.iterable)
       ? `computed(() => ${forNode.iterable})`
       : forNode.iterable;
-    const children = content(forNode.children);
+    const children = inScope(forNode.binding, () => content(forNode.children));
     const trackOption = forNode.track ? `, { track: ${forNode.binding} => ${forNode.track} }` : "";
     return `loop(${iterable}, ${forNode.binding} => ${children}${trackOption})`;
   };

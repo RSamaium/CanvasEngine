@@ -1,8 +1,8 @@
 import { parse } from "acorn";
 import MagicString from "magic-string";
-import { analyzeTemplateAst, collectScriptRuntimeHelpers } from "./analyze";
+import { collectDeclaredNames, analyzeTemplateAst, collectScriptRuntimeHelpers } from "./analyze";
 import { parseSfc } from "./sfc";
-import { parseTemplate } from "./template";
+import { generateExpression, parseTemplate } from "./template";
 import type { CompileResult } from "./types";
 
 /**
@@ -357,6 +357,10 @@ export function compileCe(code: string, id: string, options: CompileCeOptions) {
 
   const templateMetadata = analyzeTemplateAst(templateProgram.ast);
   const scriptHelpers = collectScriptRuntimeHelpers(parsed);
+  // The names of the script are known now: an attribute without value which is none of them is `true`
+  const declaredNames = collectDeclaredNames(parsed, true);
+  scriptHelpers.forEach(name => declaredNames.add(name));
+  parsedTemplate = generateExpression(templateProgram.template, name => declaredNames.has(name));
   const requiredImports = [
     ...templateMetadata.runtimeHelpers,
     ...scriptHelpers.filter(helper => !templateMetadata.runtimeHelpers.includes(helper)),

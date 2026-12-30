@@ -13,12 +13,7 @@ import type { SourcePosition, TemplateProgram, TemplateRoot } from "./types";
  */
 export function parseTemplate(source: string, parser: any): TemplateProgram {
   const template: TemplateRoot = parser.parse(source);
-  const expression = generateTemplateCode(template, {
-    validateExpression(value: string) {
-      parseExpression(value);
-    },
-    hasFunctionCall: expressionHasCall,
-  }) as string;
+  const expression = generateExpression(template);
 
   return {
     type: "TemplateProgram",
@@ -31,6 +26,22 @@ export function parseTemplate(source: string, parser: any): TemplateProgram {
       end: positionAt(source, source.length),
     },
   };
+}
+
+/**
+ * Generates the JavaScript expression of a template tree.
+ *
+ * @param template - Tree read by `parseTemplate`.
+ * @param isDeclared - Whether the script has a variable of this name, see `CodegenOptions`.
+ */
+export function generateExpression(template: TemplateRoot, isDeclared?: (name: string) => boolean): string {
+  return generateTemplateCode(template, {
+    validateExpression(value: string) {
+      parseExpression(value);
+    },
+    hasFunctionCall: expressionHasCall,
+    isDeclared,
+  }) as string;
 }
 
 function parseExpression(expression: string): any {

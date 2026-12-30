@@ -40,6 +40,21 @@ If the attribute name is the same as the variable, you can simplify:
 ```
 :::
 
+### Attributes without value
+
+When the script has no variable of this name, an attribute without value is `true`, as in HTML:
+
+```html
+<Sprite image="hero.png" visible />
+<!-- same as -->
+<Sprite image="hero.png" visible={true} />
+```
+
+A variable of the script, an import or the variable of a `@for` always comes first: `<Sprite visible />` uses `visible` when
+it exists. To be sure, write `visible={true}`.
+
+Events (`click`), functions starting with `on` (`onComplete`) and `draw` are never `true`: they need a function with this name.
+
 ::: warning Grammar
 Literal `@` prefixes inside expressions are no longer supported. Only template directives such as `@if`, `@else`, and `@for` use the `@` prefix.
 :::

@@ -49,15 +49,7 @@ export function analyzeTemplateAst(program: any): CompileMetadata {
  * collectScriptRuntimeHelpers(parse("const a = computed(() => 1)", opts)) // ["computed"]
  */
 export function collectScriptRuntimeHelpers(program: any): string[] {
-  const declared = new Set<string>();
-  for (const node of program.body ?? []) {
-    if ((node.type === "FunctionDeclaration" || node.type === "ClassDeclaration") && node.id) {
-      declared.add(node.id.name);
-    }
-    if (node.type === "VariableDeclaration") {
-      node.declarations.forEach((declaration: any) => collectPatternNames(declaration.id, declared));
-    }
-  }
+  const declared = collectDeclaredNames(program);
 
   const helpers = new Set<string>();
   walk(program, node => {
@@ -67,6 +59,24 @@ export function collectScriptRuntimeHelpers(program: any): string[] {
   });
 
   return RUNTIME_HELPERS.filter(helper => helpers.has(helper));
+}
+
+/** Names of the functions, classes and variables declared at the top level of a script, and of its imports when asked. */
+export function collectDeclaredNames(program: any, withImports = false): Set<string> {
+  const declared = new Set<string>();
+  for (let node of program.body ?? []) {
+    if (node.type === "ExportNamedDeclaration" && node.declaration) node = node.declaration;
+    if ((node.type === "FunctionDeclaration" || node.type === "ClassDeclaration") && node.id) {
+      declared.add(node.id.name);
+    }
+    if (node.type === "VariableDeclaration") {
+      node.declarations.forEach((declaration: any) => collectPatternNames(declaration.id, declared));
+    }
+    if (withImports && node.type === "ImportDeclaration") {
+      node.specifiers.forEach((specifier: any) => declared.add(specifier.local.name));
+    }
+  }
+  return declared;
 }
 
 function collectPatternNames(pattern: any, names: Set<string>): void {
