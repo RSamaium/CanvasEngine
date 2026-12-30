@@ -8,7 +8,8 @@
     "./dist/index.js",
     "./dist/index.global.js",
     "./dist/directives/**",
-    "./dist/vendor/**",
+    "./dist/vendor/@pixi/**",
+    "./dist/vendor/joypad.js/**",
     "./src/index.ts",
     "./src/directives/**"
   ],

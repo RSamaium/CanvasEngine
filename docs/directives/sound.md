@@ -16,6 +16,17 @@ To use the Sound directive, add it to any element in your component:
 />
 ```
 
+## Loading
+
+The browser downloads Howler.js with the first sound of the game, so a game without sound does not contain it. The first sound starts a
+little later. To avoid it, import `Howler` in your game, which also gives the global volume:
+
+```ts
+import { Howler } from 'canvasengine'
+
+Howler.volume(0.5)
+```
+
 ## Properties
 
 | Property | Type | Description |

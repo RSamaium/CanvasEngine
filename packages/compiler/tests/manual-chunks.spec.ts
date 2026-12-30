@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import canvasengine, {
   canvasengineManualChunks,
   createRuntimeChunks,
-  pixiNames,
+  importedNames,
   withCanvasEngineManualChunks,
 } from "../index";
 
@@ -33,6 +33,13 @@ describe("CanvasEngine Vite production chunks", () => {
         "/project/node_modules/.pnpm/@canvasengine+presets@2.0.0-beta.58/node_modules/@canvasengine/presets/dist/index.js"
       )
     ).toBe("canvasengine");
+  });
+
+  test("leaves the libraries loaded when needed in their own chunks", () => {
+    const vendor = "/project/node_modules/canvasengine/dist/vendor";
+    expect(canvasengineManualChunks(`${vendor}/howler/dist/howler.js`)).toBeUndefined();
+    expect(canvasengineManualChunks(`${vendor}/@chenglou/pretext/dist/layout.js`)).toBeUndefined();
+    expect(canvasengineManualChunks(`${vendor}/pixi-viewport/dist/pixi_viewport.js`)).toBe("canvasengine");
   });
 
   test("preserves user manualChunks after CanvasEngine chunks", () => {
@@ -70,6 +77,8 @@ describe("chunks with Vite 8", () => {
       ],
       "/project/node_modules/earcut/earcut.js": [[detect]],
       [`${engine}/index.js`]: [["/project/src/main.ts"]],
+      [`${engine}/engine/howler.js`]: [[`${engine}/index.js`]],
+      [`${engine}/vendor/howler/howler.js`]: [[`${engine}/engine/howler.js`], [`${engine}/engine/libraries.js`]],
       [`${engine}/vendor/later.js`]: [[], [`${engine}/index.js`]],
       "/project/node_modules/lodash-es/lodash.js": [["/project/src/main.ts"]],
     };
@@ -105,6 +114,13 @@ describe("chunks with Vite 8", () => {
     expect(chunk("/project/src/scene.ts")).toBeUndefined();
   });
 
+  test("the sound library is loaded at the start only for a game which imports Howler", () => {
+    const howler = `${engine}/vendor/howler/howler.js`;
+    expect(graph(`import { Sprite } from "canvasengine"`)(howler)).toBeUndefined();
+    expect(graph(`import { Howler } from "canvasengine"`)(howler)).toBe("canvasengine");
+    expect(graph(`import * as canvasengine from "canvasengine"; use(canvasengine)`)(howler)).toBe("canvasengine");
+  });
+
   test.each([
     `import { WebGLRenderer } from "pixi.js"`,
     `import * as PIXI from "pixi.js"; new PIXI.WebGLRenderer()`,
@@ -123,7 +139,7 @@ describe("chunks with Vite 8", () => {
     [`export * from "pixi.js"`, "all"],
     [`import { gif } from "pixi.js/gif"`, []],
   ])("reads the names of %s", (code, names) => {
-    expect(pixiNames(code)).toEqual(names);
+    expect(importedNames(code, "pixi.js")).toEqual(names);
   });
 
   const configure = (output: any, meta: any = { rolldownVersion: "1.0.0" }) => {

@@ -1,11 +1,12 @@
-import { layout as layoutPretext, prepare as preparePretext, type PreparedText, type PrepareOptions } from "@chenglou/pretext";
+import type { PreparedText, PrepareOptions } from "@chenglou/pretext";
 import { Text as PixiText, TextStyle } from "pixi.js";
 import { createComponent, registerComponent, Element } from "../engine/reactive";
 import { DisplayObject } from "./DisplayObject";
 import { DisplayObjectProps, ObjectFit } from "./types/DisplayObject";
 import { Signal } from "@signe/reactive";
 import { on, isTrigger } from "../engine/trigger";
-import { Howl } from "howler";
+import type { Howl } from "howler";
+import { howler, pretext, withLibrary } from "../engine/libraries";
 
 enum TextEffect {
   Typewriter = "typewriter",
@@ -57,6 +58,8 @@ class CanvasText extends DisplayObject(PixiText) {
   private typewriterOptions: any = {};
   private skipSignal?: () => void;
   private typewriterSound?: Howl;
+  private cancelSound?: () => void;
+  private cancelPretext?: () => void;
   private lastSoundTime: number = 0;
   private soundDuration: number = 0; // Duration of the sound in milliseconds
   private pretextPrepared: PreparedText | null = null;
@@ -152,19 +155,22 @@ class CanvasText extends DisplayObject(PixiText) {
   private initializeTypewriterSound() {
     if (!this.typewriterOptions.sound?.src) return;
     
-    this.typewriterSound = new Howl({
-      src: [this.typewriterOptions.sound.src],
-      volume: this.typewriterOptions.sound.volume ?? 0.5,
-      rate: this.typewriterOptions.sound.rate ?? 1.0,
-      preload: true,
-      onload: () => {
-        // Calculate sound duration in milliseconds
-        if (this.typewriterSound) {
-          const duration = this.typewriterSound.duration();
-          const rate = this.typewriterOptions.sound?.rate ?? 1.0;
-          this.soundDuration = (duration / rate) * 1000;
+    const { src, volume = 0.5, rate = 1.0 } = this.typewriterOptions.sound;
+    this.cancelSound?.();
+    this.cancelSound = withLibrary(howler, "The sound library", ({ Howl }) => {
+      this.typewriterSound = new Howl({
+        src: [src],
+        volume,
+        rate,
+        preload: true,
+        onload: () => {
+          // Calculate sound duration in milliseconds
+          if (this.typewriterSound) {
+            const duration = this.typewriterSound.duration();
+            this.soundDuration = (duration / rate) * 1000;
+          }
         }
-      }
+      });
     });
   }
 
@@ -224,6 +230,15 @@ class CanvasText extends DisplayObject(PixiText) {
       return null;
     }
 
+    // Until it is loaded, PixiJS measures the text
+    const measure = pretext.current;
+    if (!measure) {
+      this.cancelPretext ??= withLibrary(pretext, "The library which measures texts", () => {
+        if (!this.destroyed) this.updateLayout();
+      });
+      return { width: this._wordWrapWidth, height: this.height };
+    }
+
     const text = `${this.text ?? ""}`;
     const font = this.resolvePretextFont();
     const lineHeight = this.resolveLineHeight();
@@ -232,11 +247,11 @@ class CanvasText extends DisplayObject(PixiText) {
 
     try {
       if (this.pretextPrepareKey !== prepareKey || !this.pretextPrepared) {
-        this.pretextPrepared = preparePretext(text, font, options);
+        this.pretextPrepared = measure.prepare(text, font, options);
         this.pretextPrepareKey = prepareKey;
       }
 
-      const result = layoutPretext(this.pretextPrepared, this._wordWrapWidth, lineHeight);
+      const result = measure.layout(this.pretextPrepared, this._wordWrapWidth, lineHeight);
       return {
         width: this._wordWrapWidth,
         height: result.height,
@@ -364,7 +379,9 @@ class CanvasText extends DisplayObject(PixiText) {
       if (this.subscriptionTick) {
         this.subscriptionTick.unsubscribe();
       }
+      this.cancelPretext?.();
       // Clean up typewriter sound
+      this.cancelSound?.();
       if (this.typewriterSound) {
         this.typewriterSound.stop();
         this.typewriterSound.unload();

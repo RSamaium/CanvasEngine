@@ -159,12 +159,12 @@ The `ControlsDirective` instance provides the following methods:
 
 ## Gamepad Support
 
-The controls directive automatically detects and activates gamepad support when `joypad.js` is available in your project. Gamepad controls work alongside keyboard controls, allowing players to use either input method seamlessly.
+The controls directive supports gamepads, in the browsers which have the Gamepad API. Gamepad controls work alongside keyboard controls, allowing players to use either input method seamlessly.
 
 ### Automatic Activation
 
 Gamepad support is automatically enabled when:
-1. `joypad.js` library is loaded in your project
+1. The browser has the Gamepad API
 2. A gamepad is connected to the system
 
 No additional configuration is required for basic gamepad functionality.
@@ -337,18 +337,7 @@ mount((element) => {
 </script>
 ```
 
-### Installing joypad.js
+### Nothing to install
 
-To enable gamepad support, install the `joypad.js` library:
-
-```bash
-npm install joypad.js
-```
-
-Then import it in your project:
-
-```javascript
-import 'joypad.js';
-```
-
-The controls directive will automatically detect and use it.
+CanvasEngine contains `joypad.js`. The browser downloads it with the first element which has `controls`. A gamepad which is connected
+in the meantime is not missed.

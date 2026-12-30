@@ -45,6 +45,9 @@ function matchesAnyModule(id: string, modules: string[]): boolean {
   return modules.some((moduleId) => id === moduleId || id.includes(moduleId));
 }
 
+/** The libraries CanvasEngine loads with an `import()`: they must stay out of its chunk. */
+const LOADED_LATER = /\/canvasengine\/dist\/vendor\/(?:howler|joypad\.js|@chenglou\/pretext)\//;
+
 /**
  * Groups CanvasEngine and Pixi runtime modules into stable production chunks.
  *
@@ -54,6 +57,7 @@ function matchesAnyModule(id: string, modules: string[]): boolean {
  */
 export function canvasengineManualChunks(id: string): string | void {
   const normalizedId = normalizeModuleId(id);
+  if (LOADED_LATER.test(normalizedId)) return;
 
   if (
     normalizedId.includes("/node_modules/pixi.js/") ||
@@ -110,10 +114,15 @@ type GetModuleInfo = (id: string) =>
   | null
   | undefined;
 
-/** The names a module takes from `pixi.js`, or "all" when they are not known. */
-export function pixiNames(code: string): string[] | "all" {
+const FROM = {
+  "pixi.js": /\b(?:import|export)\b([^;"'()]*?)from\s*["']pixi\.js["']/g,
+  canvasengine: /\b(?:import|export)\b([^;"'()]*?)from\s*["']canvasengine["']/g,
+};
+
+/** The names a module takes from a package, or "all" when they are not known. */
+export function importedNames(code: string, source: "pixi.js" | "canvasengine"): string[] | "all" {
   const names: string[] = [];
-  for (const [statement, clause] of code.matchAll(/\b(?:import|export)\b([^;"'()]*?)from\s*["']pixi\.js["']/g)) {
+  for (const [statement, clause] of code.matchAll(FROM[source])) {
     const namespace = /\*\s*as\s+([\w$]+)/.exec(clause)?.[1];
     if (clause.includes("*") && (!namespace || statement.startsWith("export"))) return "all";
     if (namespace) {
@@ -133,6 +142,9 @@ export function pixiNames(code: string): string[] | "all" {
 
 /** The files which only export the rest of PixiJS: being there does not tell that a module is used. */
 const isPixiIndex = (id: string) => /\/pixi\.js\/lib\/(?:rendering\/)?index\.mjs$/.test(normalizeModuleId(id));
+
+/** `Howler` and `Howl`, exported by CanvasEngine: most games do not import them, and the sound library is then loaded later. */
+const isHowlerExport = (id: string) => /\/canvasengine\/dist\/engine\/howler\.js$/.test(normalizeModuleId(id));
 
 /** The renderers PixiJS loads with an `import()`, once it knows what the browser can do. */
 const RENDERERS: [RegExp, string][] = [
@@ -162,7 +174,7 @@ export function createRuntimeChunks() {
       const importers = new Set(indexes.flatMap((index) => [index, ...(getModuleInfo(index)?.importers ?? [])]));
       const names = [...importers]
         .filter((importer) => !isPixiIndex(importer))
-        .map((importer) => pixiNames(getModuleInfo(importer)?.code ?? ""));
+        .map((importer) => importedNames(getModuleInfo(importer)?.code ?? "", "pixi.js"));
       imported = names.includes("all") ? "all" : new Set((names as string[][]).flat());
     }
     return imported === "all" || !!info?.exports?.some((name) => (imported as Set<string>).has(name));
@@ -174,7 +186,9 @@ export function createRuntimeChunks() {
     const queue = [id];
     while (queue.length) {
       const current = queue.pop()!;
-      const importers = (getModuleInfo(current)?.importers ?? []).filter((importer) => !isPixiIndex(importer));
+      const importers = (getModuleInfo(current)?.importers ?? []).filter(
+        (importer) => !isPixiIndex(importer) && !(isHowlerExport(importer) && !isHowlerImported(importer, getModuleInfo))
+      );
       if (stop(current, importers)) return true;
       for (const importer of importers) {
         if (visited.has(importer)) continue;
@@ -196,6 +210,17 @@ export function createRuntimeChunks() {
     });
     return isShared ? "pixi" : [...renderers][0] ?? "pixi";
   };
+
+  /** Whether the game imports `Howler` or `Howl` from `canvasengine`. */
+  const isHowlerImported = (id: string, getModuleInfo: GetModuleInfo) =>
+    (getModuleInfo(id)?.importers ?? []).some((index) => {
+      const info = getModuleInfo(index);
+      if (info?.dynamicImporters?.length) return true;
+      return info?.importers?.some((importer) => {
+        const names = importedNames(getModuleInfo(importer)?.code ?? "", "canvasengine");
+        return names === "all" || names.includes("Howler") || names.includes("Howl");
+      });
+    });
 
   const isLoadedAtStart = (id: string, getModuleInfo: GetModuleInfo) => {
     let found = start.get(id);
