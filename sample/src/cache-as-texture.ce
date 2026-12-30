@@ -1,0 +1,42 @@
+<Canvas backgroundColor="#141c2b">
+  <Container>
+    <Container x={x} y={90} cacheAsTexture={cached}>
+      <Rect width={820} height={420} color="#22314d" borderRadius={16} />
+      @for (slot of slots) {
+        <Container x={slot.x} y={slot.y}>
+          <Rect width={24} height={24} color="#31456b" borderRadius={5} />
+          <Circle x={12} y={12} radius={7} color={slot.color} />
+          <Text text={slot.label} size={8} color="#ffffff" />
+        </Container>
+      }
+      <Rect x={selected} y={16} width={24} height={24} color="#ffd166" borderRadius={5} />
+    </Container>
+    <Text text={help} x={24} y={24} size={18} color="#dbe6ff" />
+    <Text text="Click anywhere on the panel to turn the cache on and off" x={24} y={52} size={14} color="#8fa7c1" />
+    <Rect y={90} width={1000} height={420} color="#000000" alpha={0} click={toggle} cursor="pointer" />
+  </Container>
+</Canvas>
+
+<script>
+  import { computed, signal, tick } from "canvasengine";
+
+  const COLORS = ["#ff6b6b", "#4ecdc4", "#ffe66d", "#c792ea"];
+  const cached = signal(true);
+  const x = signal(40);
+  const selected = signal(16);
+  const slots = Array.from({ length: 336 }, (_, index) => ({
+    x: 16 + (index % 28) * 28,
+    y: 48 + Math.floor(index / 28) * 30,
+    color: COLORS[index % COLORS.length],
+    label: String(index),
+  }));
+  const help = computed(() => cached() ? "Cached: the panel is one image" : "Not cached: each element is drawn");
+  const toggle = () => cached.update((value) => !value);
+
+  let time = 0;
+  tick(({ deltaTime }) => {
+    time += deltaTime / 1000;
+    x.set(60 + Math.sin(time) * 30);
+    selected.set(16 + (Math.floor(time) % 28) * 28);
+  });
+</script>
