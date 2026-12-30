@@ -54,7 +54,7 @@ CanvasEngine gives you a component-oriented way to describe scenes, entities, HU
 
 ### World and atmosphere
 
-- [Weather](/presets/weather): 39 presets across rain, snow, fog, clouds, light rays, embers, falling leaves, fireflies and more.
+- [Weather](/presets/weather): 50 presets across rain, thunderstorms, hail, snow, fog, clouds, light rays, aurora, underwater, embers, falling leaves and more, with a ground which gets wet or white and a weather which changes by itself.
 - [Fx](/presets/fx): 55 customizable presets for attacks, slashes, limit breaks, spells, auras and status effects.
 - [DayNightCycle](/presets/day-night) with a game clock, lighting grades and scheduled light sources.
 - [SpriteShadows](/presets/sprite-shadows): projected silhouette shadows from the sun and point lights.
