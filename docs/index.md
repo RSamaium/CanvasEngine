@@ -74,3 +74,5 @@ Then ask your assistant things like:
 > create mario style game
 
 The skill gives the assistant CanvasEngine-specific context so it can generate scenes, controls, tilemaps, FX particles, sound, joystick input, weather, DOM overlays, and reactive game logic more accurately.
+
+To let it also run the game and play it, to check that what it wrote really works, add the [MCP server](/agent/mcp).
