@@ -1,6 +1,6 @@
 import { Effect, effect, isSignal, untracked, WritableSignal } from "@signe/reactive";
 import { Assets, ObservablePoint, Graphics as PixiGraphics } from "pixi.js";
-import { createComponent, destroyElement, Element, registerComponent } from "../engine/reactive";
+import { createComponent, createDomReplacement, Element, registerComponent } from "../engine/reactive";
 import { ComponentInstance, DisplayObject } from "./DisplayObject";
 import { DisplayObjectProps } from "./types/DisplayObject";
 import { SignalOrPrimitive } from "./types";
@@ -466,17 +466,10 @@ export function Svg(props: SvgProps) {
   return element;
 }
 
-/** Creates the `<svg>` of the page. What the component has set up (`mount`, effects) goes with it. */
+/** Creates the `<svg>` of the page. */
 const createDomSvg = (element: Element, markup: string): Element => {
   // The HTML parser creates the tags in the SVG namespace: `createElement("rect")` would give an unknown HTML tag, never displayed
   const template = document.createElement("template");
   template.innerHTML = markup;
-  element.propSubscriptions.forEach((sub) => sub.unsubscribe());
-
-  const domSvg = createComponent("DOMElement", { element: { value: template.content.querySelector("svg") } });
-  domSvg.effectSubscriptions = element.effectSubscriptions;
-  domSvg.effectMounts = element.effectMounts;
-  // A condition or a loop only knows the element it has created
-  element.effectUnmounts.push(() => destroyElement(domSvg));
-  return domSvg;
+  return createDomReplacement(element, "DOMElement", { element: { value: template.content.querySelector("svg") } });
 };
