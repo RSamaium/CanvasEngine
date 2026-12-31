@@ -1,4 +1,4 @@
-import { toPlain } from "./values";
+import { readValue, toPlain } from "./values";
 
 export interface Box {
   x: number;
@@ -38,6 +38,15 @@ export interface NodeDetails extends NodeInfo {
 const round = (value: number) => (Number.isFinite(value) ? Math.round(value * 100) / 100 : value);
 
 const HIDDEN_PROPS = new Set(["context", "children", "tick", "isRoot", "tickStart", "ref"]);
+
+/** Tells if a prop, or its signal, holds NaN. */
+function isNotANumber(prop: unknown): boolean {
+  try {
+    return Number.isNaN(readValue(prop));
+  } catch {
+    return false;
+  }
+}
 
 /** Reads the scene of a mounted canvas. */
 export class Inspector {
@@ -195,7 +204,7 @@ export class Inspector {
         info.alpha !== 1 && `alpha=${info.alpha}`,
         !info.visible && "hidden",
         info.visible && !info.onScreen && box.width > 0 && "off-screen",
-        this.problem(info),
+        this.problem(node, info),
       ].filter(Boolean);
       return `${"  ".repeat(depth)}${info.ref} ${info.tag}${info.id ? `#${info.id}` : ""} ` +
         `at ${info.x},${info.y} covers ${box.x},${box.y} ${box.width}x${box.height}` +
@@ -208,20 +217,24 @@ export class Inspector {
   /** Values that always come from a mistake in the game. */
   problems(): string[] {
     return this.nodes().flatMap(({ node }) => {
-      const problem = this.problem(this.info(node));
+      const problem = this.problem(node, this.info(node));
       return problem ? [`${this.label(node)}: ${problem}`] : [];
     });
   }
 
-  private problem(info: NodeInfo): string | undefined {
-    const wrong = Object.entries({
+  private problem(node: any, info: NodeInfo): string | undefined {
+    const wrong = new Map<string, unknown>(Object.entries({
       x: info.x,
       y: info.y,
       rotation: info.rotation,
       "scale.x": info.scale.x,
       "scale.y": info.scale.y,
       alpha: info.alpha,
-    }).filter(([, value]) => !Number.isFinite(value));
-    return wrong.length ? `INVALID ${wrong.map(([key, value]) => `${key}=${value}`).join(" ")}` : undefined;
+    }).filter(([, value]) => !Number.isFinite(value)));
+    // A wrong size does not reach the drawing, where the element is only empty. Infinity can be wanted, NaN never is.
+    for (const [key, prop] of Object.entries(node.getElement().props)) {
+      if (!HIDDEN_PROPS.has(key) && isNotANumber(prop)) wrong.set(key, NaN);
+    }
+    return wrong.size ? `INVALID ${[...wrong].map(([key, value]) => `${key}=${value}`).join(" ")}` : undefined;
   }
 }

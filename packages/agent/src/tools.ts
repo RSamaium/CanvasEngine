@@ -116,7 +116,7 @@ export const tools = {
   step: defineTool({
     name: "step",
     description:
-      "Move the time of the game by a number of frames (60 = 1 second), as fast as possible, then stop it. Timers, animations and Date follow. Returns what changed in the scene. The game does not move between two calls.",
+      "Move the time of the game by a number of frames (60 = 1 second), as fast as possible, then stop it. Timers, animations and Date follow. Returns what changed in the scene. The game does not move between two calls. A slow game may play fewer frames: framesLeft then tells how many to ask again.",
     inputSchema: object({ frames: { type: "integer", minimum: 1, maximum: 36000, description: "Default 1" } }),
     readOnly: false,
     execute: async (driver, { frames = 1 }) => withProblems(driver, await driver.step(frames)),

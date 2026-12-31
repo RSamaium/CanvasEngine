@@ -80,15 +80,17 @@ export class Clock {
     };
 
     const dateOrigin = this.real.dateNow() - realNow();
-    const clock = this;
-    target.Date = class extends RealDate {
-      constructor(...args: any[]) {
-        super(...((args.length ? args : [clock.now() + dateOrigin]) as [any]));
-      }
-      static now() {
-        return Math.floor(clock.now() + dateOrigin);
-      }
+    const dateNow = () => Math.floor(this.now() + dateOrigin);
+    // Not a class: Date() without new is a valid call, which returns a text
+    const PageDate: any = function (...args: any[]) {
+      if (!new.target) return new RealDate(dateNow()).toString();
+      return Reflect.construct(RealDate, args.length ? args : [dateNow()], new.target);
     };
+    // The same prototype, so that a date made by the browser is still an instance of Date
+    PageDate.prototype = RealDate.prototype;
+    RealDate.prototype.constructor = PageDate;
+    PageDate.now = dateNow;
+    target.Date = Object.setPrototypeOf(PageDate, RealDate);
     target.performance.now = () => this.now();
 
     const addTimer = (callback: any, delay: number, args: any[], repeat: boolean) => {

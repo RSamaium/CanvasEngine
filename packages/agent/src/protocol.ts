@@ -10,6 +10,8 @@ export const RUNNER_PATH = "/__canvasengine/run";
 export interface BootOptions {
   paused?: boolean;
   seed?: number;
+  /** See `DriverOptions`. */
+  maxDuration?: number;
   webmcp?: boolean;
 }
 

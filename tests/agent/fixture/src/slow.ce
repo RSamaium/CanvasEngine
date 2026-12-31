@@ -1,0 +1,17 @@
+<Canvas>
+  <Rect id="ball" x width={10} height={10} color="white" />
+</Canvas>
+
+<script>
+  import { signal, tick } from "canvasengine";
+
+  const x = signal(0);
+
+  // Each frame takes 40 ms of real time
+  tick(() => {
+    const request = new XMLHttpRequest();
+    request.open("GET", "/slow?ms=40", false);
+    request.send();
+    x.update((value) => value + 1);
+  });
+</script>

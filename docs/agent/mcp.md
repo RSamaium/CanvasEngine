@@ -42,12 +42,13 @@ Add them to `args`.
 | `--headed` | Off | Shows the browser, to watch the agent play |
 | `--width <px>` | `1280` | Width of the page |
 | `--height <px>` | `720` | Height of the page |
+| `--timeout <ms>` | `60000` | Longest time of a call, see [Slow Games](#slow-games) |
 
 ## Tools
 
 | Tool | What it does |
 | --- | --- |
-| `describe` | Lists the components of the project and of the engine, or the props of one of them |
+| `describe` | Lists the components of the project, of the engine and of `@canvasengine/presets`, or the props of one of them |
 | `check` | Checks `.ce` files without running them: syntax, unknown names, missing imports, unknown or missing props |
 | `run` | Starts the game, a page of it, or one component alone with chosen props, then stops the time |
 | `set_props` | Changes the props of the component started with `run` |
@@ -70,7 +71,24 @@ Add them to `args`.
 }
 ```
 
+The state comes first, then the elements with an `id`, then the others. Only the first 30 changes are listed, so give an `id` to what matters.
+
 A click also tells which element received it, and warns when another one is in front of the target.
+
+## Slow Games
+
+A call takes at most three quarters of `--timeout`. When the game is too slow to play all its frames in this time, the answer tells how many are left, and the game goes on with the next call:
+
+```json
+{
+  "frame": 772,
+  "changed": ["#hero: x 100 -> 400"],
+  "framesLeft": 2830,
+  "warning": "The game is slow: only 770 of 3600 frames were played in 45 s."
+}
+```
+
+A game that does not answer at all before `--timeout` is stuck, most often in an infinite loop. It is closed: call `run` again.
 
 ## Show One Component
 
