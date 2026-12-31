@@ -1,6 +1,7 @@
 import { Effect, effect, isSignal, untracked, WritableSignal } from "@signe/reactive";
 import { Assets, ObservablePoint, Graphics as PixiGraphics } from "pixi.js";
-import { createComponent, createDomReplacement, Element, registerComponent } from "../engine/reactive";
+import { createDomReplacement } from "../engine/domReplacement";
+import { createComponent, Element, registerComponent } from "../engine/reactive";
 import { ComponentInstance, DisplayObject } from "./DisplayObject";
 import { DisplayObjectProps } from "./types/DisplayObject";
 import { SignalOrPrimitive } from "./types";
