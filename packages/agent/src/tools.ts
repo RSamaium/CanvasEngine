@@ -52,6 +52,8 @@ const ACTIONS = [
   "press", "key_down", "key_up", "click", "hover", "drag", "wheel", "type", "tap", "pinch", "touch_down", "touch_move", "touch_up", "stick",
 ] as const;
 
+export type ActionName = (typeof ACTIONS)[number];
+
 function pointOf(args: any, name: string, x: string, y: string): Target {
   if (args[name] !== undefined) return args[name];
   if (args[x] !== undefined && args[y] !== undefined) return { x: args[x], y: args[y] };
@@ -66,7 +68,7 @@ function act(driver: Driver, args: any): Promise<ActionResult> {
     if (args[name] === undefined) throw new Error(`${action} needs ${name}`);
     return args[name];
   };
-  switch (action as (typeof ACTIONS)[number]) {
+  switch (action as ActionName) {
     case "press": return driver.press(needs("key"), options);
     case "key_down": return driver.keyDown(needs("key"));
     case "key_up": return driver.keyUp(needs("key"));

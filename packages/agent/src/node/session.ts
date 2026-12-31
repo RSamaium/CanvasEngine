@@ -7,6 +7,7 @@ import { BOOT_KEY, PAGE_KEY, RUNNER_PATH, type BootOptions } from "../protocol";
 import type { LogEntry } from "../driver";
 import type { AgentToolName } from "../tools";
 import { Browser, TimeoutError } from "./chrome";
+import { writeTest, type PlayedGame, type PlayedStep, type TestOptions } from "./export";
 
 export interface SessionOptions {
   /** Folder of the project, with its Vite configuration. Default: the current one. */
@@ -46,6 +47,8 @@ export class AgentSession {
   private browser: Browser | null = null;
   private serverErrors: string[] = [];
   private running = false;
+  /** What was played since the last run, to play it again. */
+  private played: PlayedGame | null = null;
 
   constructor(private options: SessionOptions = {}) {
     this.root = path.resolve(options.root ?? process.cwd());
@@ -58,7 +61,9 @@ export class AgentSession {
    *
    * @returns `ok: false` with the errors when the game does not start.
    */
-  async run({ component, props = {}, page = "/", touch = false, seed = 1 }: RunOptions = {}): Promise<any> {
+  async run(options: RunOptions = {}): Promise<any> {
+    const { component, props = {}, page = "/", touch = false, seed = 1 } = options;
+    this.played = null;
     const server = await this.startServer();
     let url = page;
     if (component) {
@@ -98,6 +103,7 @@ export class AgentSession {
       if (isRefused && attempt < 2) continue;
 
       this.running = started.ok;
+      this.played = { run: options, steps: [] };
       return {
         ok: started.ok && !this.serverErrors.length,
         url: target.pathname + target.search,
@@ -109,13 +115,42 @@ export class AgentSession {
   }
 
   /** Calls a tool in the page. */
-  call(name: AgentToolName, args: any = {}): Promise<any> {
-    return this.inGame(`call(${JSON.stringify(name)}, ${JSON.stringify(args)})`);
+  async call(name: AgentToolName, args: any = {}): Promise<any> {
+    const result = await this.inGame(`call(${JSON.stringify(name)}, ${JSON.stringify(args)})`);
+    if (name === "act" || name === "step" || name === "film" || (name === "state" && args.set)) this.record(name, args, result);
+    return result;
   }
 
   /** Changes props of the component given to `run`, then plays a frame. */
-  setProps(props: Record<string, any>): Promise<any> {
-    return this.inGame(`setProps(${JSON.stringify(props)})`);
+  async setProps(props: Record<string, any>): Promise<any> {
+    const result = await this.inGame(`setProps(${JSON.stringify(props)})`);
+    this.record("set_props", { props }, result);
+    return result;
+  }
+
+  /** @returns Why a condition is false now, or `null` when it is true. */
+  whyNot(condition: string): Promise<string | null> {
+    return this.inGame(`driver.whyNot(${JSON.stringify(condition)})`);
+  }
+
+  /** Writes a Vitest test with all that was played since the last run. */
+  async exportTest({ name, expect }: Pick<TestOptions, "name" | "expect">): Promise<{ code: string; notes: string[] }> {
+    const failures: string[] = [];
+    for (const condition of expect) {
+      const reason = await this.whyNot(condition);
+      if (reason) failures.push(`The test fails for now: ${reason}`);
+    }
+    const { logs } = await this.inGame(`call("logs", { level: "error" })`);
+    if (logs.length) failures.push(`The test fails for now: the game has errors, such as "${logs[0].message.split("\n")[0]}".`);
+    const { width, height } = this.options;
+    const { code, notes } = writeTest(this.played!, { name, expect, width, height });
+    // Vitest usually starts where the agent does
+    if (this.root !== process.cwd()) notes.push(`The test starts the game of the folder where Vitest runs: run it in ${this.root}, or give root to run.`);
+    return { code, notes: [...failures, ...notes] };
+  }
+
+  private record(tool: PlayedStep["tool"], args: any, { framesLeft, reached, played }: PlayedStep["result"]) {
+    this.played?.steps.push({ tool, args, result: { framesLeft, reached, played } });
   }
 
   /** PNG in base64 of the page, HTML included, or of the part covered by an element. */

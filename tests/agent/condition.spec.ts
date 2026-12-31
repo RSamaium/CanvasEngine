@@ -21,7 +21,7 @@ const condition = (text: string) => new Condition(text, inspector, state);
 describe("Condition", () => {
   test.each([
     ["state.lives > 2", true], ["state.lives>=4", false], ["state.lives != 3", false], ["state.lives = 3", true],
-    ["state.player.hp == 10", true], ["state.enemies < 3", true], ["state.my.name == Bob", true],
+    ["state.player.hp == 10", true], ['state.player == {"hp":10}', true], ['state.player != {"hp": 9}', true], ["state.player == null", false], ["state.enemies < 3", true], ["state.my.name == Bob", true],
     ["#hero.x >= 100", true], ["#hero.x < 100", false], ["#hero.scale.x == 2", true], ["Sprite#hero.width == 10", true],
     ["#hero.visible == true", true], ["#hero.visible == false", false],
     ["#score.text == Score 3", true], ['#score.text == "Score 3"', true], ["#score.text == 'Score 4'", false],
@@ -40,6 +40,17 @@ describe("Condition", () => {
     expect([changes.isMet(), gone.isMet()]).toEqual([true, true]);
     lives.set(3);
     stage.children.push(score);
+  });
+
+  test("knows that an element is gone when it was met before", () => {
+    expect(() => condition("Text#ghost gone")).toThrow('No element matches "Text#ghost"');
+    const ghost = element("Text", "ghost");
+    stage.children.push(ghost);
+    const ref = inspector.ref(ghost);
+    stage.children.pop();
+    for (const name of ["#ghost", "Text#ghost", "#ghost[0]", ref]) expect(condition(`${name} gone`).isMet(), name).toBe(true);
+    expect(() => condition("Rect#ghost gone")).toThrow("No element matches");
+    expect(() => condition("e999 gone")).toThrow("No element matches");
   });
 
   test("waits when a shared function fails, as before a game has started", () => {

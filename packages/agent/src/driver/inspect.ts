@@ -71,6 +71,8 @@ export function parseSelector(selector: string): { query: string; index?: number
 export class Inspector {
   private refs = new WeakMap<object, string>();
   private nextRef = 1;
+  /** `Rect`, `#hero` and `Rect#hero` for each element met, even when it is gone. */
+  private met = new Set<string>();
 
   /** @param getApp - Returns the Pixi application of the current canvas, or throws. */
   constructor(private getApp: () => any) {}
@@ -98,6 +100,9 @@ export class Inspector {
     if (!ref) {
       ref = `e${this.nextRef++}`;
       this.refs.set(node, ref);
+      const tag = this.tag(node);
+      const id = this.id(node);
+      for (const name of id === undefined ? [tag] : [tag, `#${id}`, `${tag}#${id}`]) this.met.add(name);
     }
     return ref;
   }
@@ -199,6 +204,13 @@ export class Inspector {
       matches = nodes.filter((node) => (!tag || this.tag(node) === tag) && (!id || this.id(node) === id));
     }
     return index === undefined ? matches : matches.slice(index, index + 1);
+  }
+
+  /** Tells if the scene had such an element, which can be gone. Not known for a text. */
+  hasMet(selector: string): boolean {
+    const { query } = parseSelector(selector);
+    const ref = /^e(\d+)$/.exec(query);
+    return ref ? Number(ref[1]) < this.nextRef : this.met.has(query);
   }
 
   /** Finds exactly one element, or throws a message that helps to fix the selector. */

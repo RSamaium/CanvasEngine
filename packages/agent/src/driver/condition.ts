@@ -16,13 +16,17 @@ const PROPERTIES: Record<string, (info: NodeInfo) => unknown> = {
   onScreen: (info) => info.onScreen,
 };
 
+/** Lists and objects are compared by what they hold. */
+const isSame = (value: unknown, expected: unknown) =>
+  value === expected || (typeof value === "object" && JSON.stringify(value) === JSON.stringify(expected));
+
 const COMPARISONS: Record<string, (value: any, expected: any) => boolean> = {
   ">=": (value, expected) => value >= expected,
   "<=": (value, expected) => value <= expected,
   ">": (value, expected) => value > expected,
   "<": (value, expected) => value < expected,
-  "==": (value, expected) => value === expected,
-  "!=": (value, expected) => value !== expected,
+  "==": isSame,
+  "!=": (value, expected) => !isSame(value, expected),
 };
 
 const HELP = 'Write for example "state.score > 3", "#hero.x >= 400", "#hero.visible == false", "#boss exists", "#boss gone" or "state.lives changes".';
@@ -51,8 +55,8 @@ export class Condition {
   }
 
   /** Why it is not met, to tell a value that is too low from a wrong name. */
-  explain(): string {
-    return `"${this.text}" was not reached: ${this.check.explain()}`;
+  explain(verdict = "was not reached"): string {
+    return `"${this.text}" ${verdict}: ${this.check.explain()}`;
   }
 
   private parse(text: string): Check {
@@ -76,7 +80,7 @@ export class Condition {
     const isThere = () => this.inspector.find(subject).length > 0;
     if (verb === "exists") return { isMet: isThere, explain: () => this.whyMissing(subject) };
     // Without this, a wrong name would be gone since the start
-    if (!isThere()) throw new Error(this.whyMissing(subject));
+    if (!isThere() && !this.inspector.hasMet(subject)) throw new Error(this.whyMissing(subject));
     return { isMet: () => !isThere(), explain: () => "it is still in the scene." };
   }
 

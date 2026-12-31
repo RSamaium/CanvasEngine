@@ -1,6 +1,6 @@
 // @vitest-environment node
-import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { execFile, spawnSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
@@ -51,7 +51,7 @@ describe("the MCP server", () => {
     }
     // A client can call these without asking the user
     const readOnly = tools.filter(({ annotations }) => annotations?.readOnlyHint).map(({ name }) => name);
-    expect(readOnly.sort()).toEqual(["check", "describe", "inspect", "logs", "screenshot"]);
+    expect(readOnly.sort()).toEqual(["check", "describe", "export_test", "inspect", "logs", "screenshot"]);
   });
 
   test("checks and describes the components without a browser", async () => {
@@ -75,6 +75,8 @@ describe("the MCP server", () => {
     await refused("run", { component: "src/hero.ce", page: "/" }, "not both");
     await refused("run", { props: {} }, "props needs component");
     await refused("screenshot", { target: "#hero" }, "arguments.target does not exist. Known: selector");
+    await refused("export_test", { name: "a game" }, "expect");
+    await refused("export_test", { name: "a game", expect: [] }, "at least one condition");
     await refused("describe", { name: "Sprit" }, 'Unknown component "Sprit"');
     expect(session.run).not.toHaveBeenCalled();
     expect(session.screenshot).not.toHaveBeenCalled();
@@ -85,7 +87,12 @@ describe("the MCP server", () => {
       run: async () => ({ ok: true, url: "/", scene: "e1 Canvas\n  e2 Rect #hero" }),
       call: async () => ({ frame: 60, changed: [], image: "data:image/png;base64,AAAA" }),
       screenshot: async () => "BBBB",
+      exportTest: async () => ({ code: 'test("a game")', notes: [] }),
     });
+    expect((await client.callTool({ name: "export_test", arguments: { name: "a game", expect: ["#hero exists"] } })).content).toEqual([
+      { type: "text", text: '{"notes":[]}' },
+      { type: "text", text: 'test("a game")' },
+    ]);
     expect(await client.callTool({ name: "run" })).toMatchObject({
       isError: false,
       content: [{ type: "text", text: '{"ok":true,"url":"/"}' }, { type: "text", text: "e1 Canvas\n  e2 Rect #hero" }],
@@ -131,11 +138,77 @@ describe.skipIf(!existsSync(dist))("the command of the MCP server", { timeout: 6
     expect(start("--rot", root).stderr).toContain("Unknown option '--rot'");
   });
 
-  test.skipIf(!findBrowser())("plays a game, and leaves nothing behind", async () => {
-    // Its own copy of the project: the tests that run at the same time put their files in the other one
+  /** Its own copy of the project: the tests that run at the same time put their files in the other one. */
+  const copyProject = () => {
     const project = mkdtempSync(path.join(__dirname, "fixture-"));
     onTestFinished(() => rmSync(project, { recursive: true, force: true }));
     cpSync(root, project, { recursive: true, filter: (file) => path.basename(file) !== "node_modules" });
+    return project;
+  };
+
+  test.skipIf(!findBrowser())("writes a test that plays the game again", async () => {
+    const project = copyProject();
+    await newClient().connect(new StdioClientTransport({ command: process.execPath, args: [dist, "--root", project], cwd: project }));
+    expect((await call("export_test", { name: "a game", expect: ["#hero exists"] })).text).toBe("No game is running. Call run first.");
+    // Only what follows the last run is in the test
+    await call("run", { component: "src/hero.ce" });
+    await call("act", { action: "press", key: "left" });
+    await call("run");
+    await call("step", { frames: 20 });
+    await call("inspect", { selector: "#hero" });
+    await call("step", { frames: 10 });
+    await call("act", { action: "key_down", key: "right" });
+    await call("step", { until: "state.score > 0" });
+    await call("act", { action: "key_up", key: "right" });
+    await call("act", { action: "click", target: "#nothing" });
+    await call("act", { action: "click", target: "#play" });
+
+    const wrong = await call("export_test", { name: "a game", expect: ["state.score == 4", "#enemy exists"] });
+    expect(wrong.json().notes).toEqual(['The test fails for now: "state.score == 4" is false: it is 1.']);
+    expect((await call("export_test", { name: "a game", expect: ["#boss gone"] })).text).toContain('No element matches "#boss"');
+
+    const name = "the hero takes the coin";
+    const exported = await call("export_test", { name, expect: ["state.score == 1", "#coin.visible == false", "#enemy exists"] });
+    expect(exported.json()).toEqual({ notes: [] });
+    // The code comes where run gives its scene
+    const code = exported.scene;
+    expect(code.split("\n").filter((line: string) => /^  await/.test(line))).toEqual([
+      "  await game.step(30)",
+      '  await game.keyDown("right")',
+      '  await game.stepUntil("state.score > 0")',
+      '  await game.keyUp("right")',
+      '  await game.click("#play")',
+      '  await game.expect("state.score == 1")',
+      '  await game.expect("#coin.visible == false")',
+      '  await game.expect("#enemy exists")',
+    ]);
+    await client.close();
+
+    // As the user does, with a Vitest of its own
+    const alias = { "@canvasengine/agent/vitest": path.join(path.dirname(dist), "vitest.js") };
+    writeFileSync(path.join(project, "vitest.config.ts"), `export default { test: { include: ["tests/*.spec.ts"] }, resolve: { alias: ${JSON.stringify(alias)} } }`);
+    mkdirSync(path.join(project, "tests"));
+    writeFileSync(path.join(project, "tests/coin.spec.ts"), code);
+    const vitest = path.join(__dirname, "../../node_modules/vitest/vitest.mjs");
+    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(VITEST|NODE_ENV|TEST|DEV|PROD|SSR|MODE)/.test(key)));
+    const play = () => new Promise<{ passed: boolean; output: string }>((resolve) => {
+      execFile(process.execPath, [vitest, "run"], { cwd: project, env, timeout: 40_000 }, (error, stdout, stderr) => {
+        resolve({ passed: !error, output: stdout + stderr });
+      });
+    });
+    const first = await play();
+    expect(first.output).toContain("1 passed");
+    expect(first.passed).toBe(true);
+
+    // A game that is broken later does not pass
+    const game = path.join(project, "src/game.ce");
+    writeFileSync(game, readFileSync(game, "utf8").replace("hasCoin.set(false);", ""));
+    const second = await play();
+    expect(second.passed).toBe(false);
+  });
+
+  test.skipIf(!findBrowser())("plays a game, and leaves nothing behind", async () => {
+    const project = copyProject();
     const caches = () => readdirSync(path.join(project, "node_modules/.vite-canvasengine-agent"));
     const transport = new StdioClientTransport({
       command: process.execPath,
