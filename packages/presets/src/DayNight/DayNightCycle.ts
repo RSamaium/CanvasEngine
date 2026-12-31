@@ -132,6 +132,8 @@ export function DayNightCycle(options: DayNightCycleProps) {
   let uniforms: any;
   let viewport: any;
   let target: any;
+  // In seconds, from the first image: the flames are the same each time the game is played again
+  let flameTime = 0;
 
   mount((element) => {
     const context = element.props.context;
@@ -167,12 +169,12 @@ export function DayNightCycle(options: DayNightCycleProps) {
   const toScreen = (x: number, y: number): { x: number; y: number } =>
     viewport?.toScreen ? viewport.toScreen(x, y) : target.toGlobal({ x, y });
 
-  tick(() => {
+  tick(({ deltaTime }) => {
     if (!uniforms) return;
+    flameTime += (deltaTime ?? 0) / 1000;
     const hour = Number(read(props.time)) || 0;
     const lighting = sampleDayLighting(hour, read(props.cycle) ?? DEFAULT_DAY_CYCLE);
     const intensityScale = read(props.lightIntensity) ?? 1;
-    const realTime = performance.now() / 1000;
 
     uniforms.uAmbient[0] = lighting.ambient[0];
     uniforms.uAmbient[1] = lighting.ambient[1];
@@ -187,7 +189,7 @@ export function DayNightCycle(options: DayNightCycleProps) {
 
     for (let i = 0; i < count; i++) {
       const light = lights[i];
-      const level = lightLevel(light, i, hour, lighting.lights, realTime);
+      const level = lightLevel(light, i, hour, lighting.lights, flameTime);
       const { x, y } = toScreen(Number(read(light.x)) || 0, Number(read(light.y)) || 0);
       const radius = (light.radius ?? 160) * zoom;
       const base = i * 4;
