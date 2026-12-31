@@ -31,7 +31,7 @@ async function callTool(name: keyof typeof tools, input: unknown) {
 }
 ```
 
-The available tools are `inspect`, `act`, `step`, `state`, `screenshot` and `logs`. `describe`, `check` and `run` read the files of a project, so they exist only in the [MCP server](/agent/mcp). To compile a component in the page, see [Compile without Node](/advanced/compile-without-node).
+The available tools are `inspect`, `act`, `step`, `film`, `state`, `screenshot` and `logs`. `describe`, `check` and `run` read the files of a project, so they exist only in the [MCP server](/agent/mcp). To compile a component in the page, see [Compile without Node](/advanced/compile-without-node).
 
 ::: warning
 - Keep the key of the model on your server, never in the page.
@@ -46,8 +46,9 @@ Returns the driver of the page. There is only one: other calls return the same.
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `paused` | `boolean` | `false` | Stops the time as soon as a canvas is mounted |
+| `maxDuration` | `number` | No limit | Longest real time an action can take, in milliseconds. A slow game then plays fewer frames, and the result has `framesLeft` and a `warning` |
 
-Its methods are those of [`Game`](/agent/testing#methods-of-game), with these differences: `get`, `getAll` and `screenshot` answer without a promise, `screenshot` returns a data URL of the canvas without the HTML placed over it, the state is read with `getState()`, and there are also `pause()`, `resume()`, `outline()`, `problems()` and `getLogs(level)`.
+Its methods are those of [`Game`](/agent/testing#methods-of-game), with these differences: `get`, `getAll` and `screenshot` answer without a promise, `screenshot` returns a data URL of the canvas without the HTML placed over it, `film` returns what changed with the data URL in `image`, `stepUntil` does not fail but answers with `reached`, the state is read with `getState()`, and there are also `pause()`, `resume()`, `outline()`, `problems()` and `getLogs(level)`.
 
 ## WebMCP
 

@@ -4,6 +4,17 @@
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "sideEffects": [
+    "./dist/index.js",
+    "./dist/index.global.js",
+    "./dist/directives/**",
+    "./dist/engine/layoutLibrary.js",
+    "./dist/vendor/@pixi/**",
+    "./dist/vendor/joypad.js/**",
+    "./src/index.ts",
+    "./src/directives/**",
+    "./src/engine/layoutLibrary.ts"
+  ],
   "scripts": {
     "build": "vite build",
     "dev": "vite build --watch"

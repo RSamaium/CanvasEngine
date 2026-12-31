@@ -1,7 +1,7 @@
 // @vitest-environment node
 import path from "node:path";
 import { describe, expect, test } from "vitest";
-import { checkComponents, findComponents, readComponentProps } from "../../packages/agent/src/node/check";
+import { catalog, checkComponents, findComponents, readComponentProps } from "../../packages/agent/src/node/check";
 import { resolveComponent } from "../../packages/agent/src/vite";
 
 const root = path.join(__dirname, "fixture");
@@ -24,6 +24,23 @@ describe("checkComponents", { timeout: 30_000 }, () => {
       'error 3 <Hero> needs the prop "label".',
       "error 2 Cannot find name 'colour'. Did you mean 'color'?",
     ]);
+  });
+
+  test("knows the presets", () => {
+    const issues = check("src/wrong-presets.ce").map(({ severity, line, message }) => `${severity} ${line} ${message}`);
+    expect(issues).toEqual([
+      'warning 7 "@canvasengine/presets" does not export "createFogController". Did you mean "createFogOfWarController"?',
+      'warning 2 <Weather> does not know the prop "efect". Did you mean "effect"?',
+      'warning 3 <Particle> does not know the prop "nam". Did you mean "name"?',
+    ]);
+  });
+
+  test("the catalog has the props of the presets without types", () => {
+    const { Weather, Particle, TiledMap } = catalog.presets.components;
+    // From a function that prepares the props, from the defaults, from the component that receives the rest
+    expect(Object.keys(Weather)).toEqual(expect.arrayContaining(["preset", "effect", "windDirection"]));
+    expect(Object.keys(Particle)).toEqual(expect.arrayContaining(["emit", "name", "autostart"]));
+    expect(Object.keys(TiledMap)).toEqual(expect.arrayContaining(["map", "basePath", "objectLayer"]));
   });
 
   test("reports a syntax error with its place", () => {

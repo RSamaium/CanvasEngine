@@ -32,16 +32,19 @@ The Button component provides an interactive button with visual feedback for dif
 | `shape` | `'rect' \| 'circle' \| 'ellipse'` | `'rect'` | Shape of the button background |
 | `background` | `Element \| ComponentFunction` | - | Custom background component or element (replaces default background if provided) |
 | `children` | `Element[]` | - | Custom children components for button content (takes priority over `text` if provided) |
+| `accessible` | `boolean \| string \| object` | - | Gives the button to the keyboard and to screen readers, with `text` as its title. See [Accessibility](/concepts/accessibility) |
 
 ## Events
 
 | Event | Type | Description |
 |-------|------|-------------|
-| `click` | `(event: FederatedPointerEvent) => void` | Fired when button is clicked |
+| `click` | `(event: FederatedPointerEvent) => void` | Fired when button is clicked, with the left button of the mouse, a finger or the keyboard |
 | `hoverEnter` | `(event: FederatedPointerEvent) => void` | Fired when mouse enters button |
 | `hoverLeave` | `(event: FederatedPointerEvent) => void` | Fired when mouse leaves button |
 | `pressDown` | `(event: FederatedPointerEvent) => void` | Fired when button is pressed down |
 | `pressUp` | `(event: FederatedPointerEvent) => void` | Fired when button is released |
+
+The other buttons of the mouse do not press the button: a right click calls neither `click` nor `pressDown`, and does not trigger `controlName`.
 
 ## Button States
 

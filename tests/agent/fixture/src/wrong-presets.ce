@@ -1,0 +1,10 @@
+<Canvas>
+  <Weather efect="rain" speed={2} x={10} />
+  <Particle nam="hitSpark" />
+</Canvas>
+
+<script>
+  import { Weather, Particle, createFogController } from "@canvasengine/presets";
+
+  const fog = createFogController();
+</script>

@@ -10,6 +10,7 @@ export default defineConfig(async () => {
                 // @pixi/3d is a dependency of packages/3d only
                 { find: /^@pixi\/3d\/extras$/, replacement: path.resolve(__dirname, 'packages/3d/node_modules/@pixi/3d/dist/extras/index.mjs') },
                 { find: /^@pixi\/3d$/, replacement: path.resolve(__dirname, 'packages/3d/node_modules/@pixi/3d/dist/index.mjs') },
+                { find: '@modelcontextprotocol/sdk', replacement: path.resolve(__dirname, 'packages/agent/node_modules/@modelcontextprotocol/sdk/dist/esm') },
             ]
         },
         test: {

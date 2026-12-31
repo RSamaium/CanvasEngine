@@ -5,7 +5,17 @@ import { parse } from "acorn";
 import ts from "typescript";
 import catalogJson from "../catalog.generated.json";
 
-export const catalog: { exports: string[]; components: Record<string, Record<string, string>> } = catalogJson;
+interface Library {
+  /** Every value it exports. */
+  exports: string[];
+  /** Props of its components, with their types. */
+  components: Record<string, Record<string, string>>;
+}
+
+export const catalog: Library & { presets: Library } = catalogJson;
+
+export const PRESETS = "@canvasengine/presets";
+const LIBRARIES = new Map<string, Library>([["canvasengine", catalog], [PRESETS, catalog.presets]]);
 
 export interface Issue {
   /** An error breaks the game. A warning is very likely a mistake. */
@@ -186,14 +196,15 @@ function checkUsage(name: string, file: string, source: string, code: string): I
   for (const node of program.body) {
     if (node.type !== "ImportDeclaration") continue;
     const from: string = node.source.value;
+    const library = LIBRARIES.get(from);
     const importLine = () => lineOf(source, new RegExp(`["']${escapeRegExp(from)}["']`));
     for (const specifier of node.specifiers) {
       const original = specifier.type === "ImportSpecifier" ? specifier.imported.name : "default";
       imported.set(specifier.local.name, { from, name: original });
-      if (from === "canvasengine" && specifier.type === "ImportSpecifier" && !catalog.exports.includes(original)) {
+      if (library && specifier.type === "ImportSpecifier" && !library.exports.includes(original)) {
         issues.push({
           severity: "warning", file: name, line: importLine(),
-          message: `"canvasengine" does not export "${original}".${suggest(original, catalog.exports)}`,
+          message: `"${from}" does not export "${original}".${suggest(original, library.exports)}`,
         });
       }
     }
@@ -216,9 +227,12 @@ function checkUsage(name: string, file: string, source: string, code: string): I
     const line = (prop: string) => lineOf(source, new RegExp(`(?<=<${tag}\\b[^<]*?\\s)${escapeRegExp(prop)}(?![\\w-])`))
       ?? lineOf(source, new RegExp(`<${tag}\\b`));
 
-    if (origin?.from === "canvasengine") {
-      const known = catalog.components[origin.name];
-      if (!known || OPEN_COMPONENTS.has(origin.name)) return;
+    const library = origin && LIBRARIES.get(origin.from);
+    if (library) {
+      const own = library.components[origin.name];
+      if (!own || OPEN_COMPONENTS.has(origin.name)) return;
+      // A preset gives the props it does not read to its root element
+      const known = origin.from === PRESETS ? { ...catalog.components.Container, ...own } : own;
       for (const prop of given) {
         if (known[prop] || COMMON_PROPS.has(prop) || prop.startsWith("_") || prop.startsWith("data-")) continue;
         issues.push({

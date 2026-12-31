@@ -1,0 +1,51 @@
+<Canvas backgroundColor="#102030">
+  <Container>
+    <Rect id="hero" x y={300} width={40} height={40} color="#3498db" controls />
+    <Rect id="target" x={600} y={100} width={100} height={60} color="green"
+      click={() => say("click")} rightdown={() => say("rightdown")} rightclick={() => say("rightclick")}
+      touchstart={(event) => say("touchstart " + event.pointerId)} tap={() => say("tap")} />
+    <Joystick id="joystick" x={100} y={500} onChange={(change) => direction.set(change.direction)} onEnd={() => direction.set("none")} />
+    <DOMContainer id="panel" x={600} y={300}>
+      <div>
+        <button class="attack" touchstart={(event) => say("html touchstart " + event.touches.length)}
+          contextmenu={() => say("menu")} click={() => say("html click")}>Attack</button>
+        <button class="knob">Knob</button>
+      </div>
+    </DOMContainer>
+    @if (hasTouchScreen) {
+      <Text id="phone" text="Phone" x={10} y={10} color="white" />
+    }
+  </Container>
+</Canvas>
+
+<script>
+  import { mount, signal } from "canvasengine";
+  import { expose } from "@canvasengine/agent";
+
+  const x = signal(100);
+  const events = signal([]);
+  const direction = signal("none");
+  const gamepadConnected = signal(false);
+  const hasTouchScreen = matchMedia("(pointer: coarse)").matches && "ontouchstart" in window;
+  const say = (name) => events.set([...events(), name]);
+  // A button to turn, which keeps the pointer that holds it
+  mount(() => {
+    for (const type of ["pointerenter", "pointerdown", "pointermove", "pointerleave"]) {
+      document.addEventListener(type, ({ target, pointerId, pointerType }) => {
+        if (target.className !== "knob") return;
+        if (type === "pointerdown") target.setPointerCapture(pointerId);
+        say(`${type} ${pointerType}`);
+      }, true);
+    }
+  });
+
+  const controls = signal({
+    right: { repeat: true, bind: "right", keyDown: () => x.update((value) => value + 5) },
+    left: { repeat: true, bind: "left", keyDown: () => x.update((value) => value - 5) },
+    action: { bind: "space", keyDown: () => say("action") },
+    back: { bind: "escape", keyDown: () => say("back") },
+    gamepad: { gamepadConnected },
+  });
+
+  expose({ events, direction, gamepadConnected });
+</script>

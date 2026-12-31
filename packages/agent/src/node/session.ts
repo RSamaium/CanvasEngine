@@ -7,12 +7,18 @@ import { BOOT_KEY, PAGE_KEY, RUNNER_PATH, type BootOptions } from "../protocol";
 import type { LogEntry } from "../driver";
 import type { AgentToolName } from "../tools";
 import { Browser, TimeoutError } from "./chrome";
+import { writeTest, type PlayedGame, type PlayedStep, type TestOptions } from "./export";
 
 export interface SessionOptions {
   /** Folder of the project, with its Vite configuration. Default: the current one. */
   root?: string;
   /** Shows the browser window. Default: false. */
   headed?: boolean;
+  /**
+   * Draws with the graphics card of the computer, for heavy shaders or WebGPU. The pixels then depend on the
+   * computer. Without a graphics card, the processor draws as usual. Default: false.
+   */
+  gpu?: boolean;
   /** Size of the page. Default: 1280 x 720. */
   width?: number;
   height?: number;
@@ -27,9 +33,14 @@ export interface RunOptions {
   props?: Record<string, any>;
   /** Page of the project to open, instead of a component. Default: `/`. */
   page?: string;
+  /** Gives the page a touch screen, for a game that shows its joystick only on a phone. Default: false. */
+  touch?: boolean;
   /** Makes `Math.random()` always give the same numbers. Default: 1. */
   seed?: number;
 }
+
+/** The names of the programs that replace a graphics card, in Chrome, Mesa and Windows. */
+const isSoftware = (graphics?: string) => /swiftshader|llvmpipe|softpipe|basic render/i.test(graphics ?? "");
 
 /**
  * Starts the project on a dev server of its own, opens it in a browser of its
@@ -44,6 +55,8 @@ export class AgentSession {
   private browser: Browser | null = null;
   private serverErrors: string[] = [];
   private running = false;
+  /** What was played since the last run, to play it again. */
+  private played: PlayedGame | null = null;
 
   constructor(private options: SessionOptions = {}) {
     this.root = path.resolve(options.root ?? process.cwd());
@@ -56,7 +69,9 @@ export class AgentSession {
    *
    * @returns `ok: false` with the errors when the game does not start.
    */
-  async run({ component, props = {}, page = "/", seed = 1 }: RunOptions = {}): Promise<any> {
+  async run(options: RunOptions = {}): Promise<any> {
+    const { component, props = {}, page = "/", touch = false, seed = 1 } = options;
+    this.played = null;
     const server = await this.startServer();
     let url = page;
     if (component) {
@@ -70,7 +85,8 @@ export class AgentSession {
     const target = new URL(url, origin);
     if (target.origin !== new URL(origin).origin) throw new Error("page must be a path of the project, such as /?level=2.");
 
-    const boot: BootOptions = { paused: true, seed };
+    // A slow game answers before the timeout, which is thus left to the ones that are stuck
+    const boot: BootOptions = { paused: true, seed, maxDuration: this.callTimeout * 0.75 };
     const script = `globalThis[${JSON.stringify(BOOT_KEY)}] = ${JSON.stringify(boot)};\n${readPageScript()}`;
 
     // Vite discovers the dependencies on the first load, and then needs another one
@@ -81,7 +97,7 @@ export class AgentSession {
       // The file watcher may not have seen the last edit yet
       server.moduleGraph.invalidateAll();
       const browser = await this.startBrowser();
-      await browser.open(target.href, script);
+      await browser.open(target.href, script, touch);
       const started = await this.evaluate(`globalThis[${JSON.stringify(PAGE_KEY)}].start()`, 40_000);
       if (attempt < 3 && deps !== (await this.settledDepsVersion(server))) continue;
 
@@ -95,24 +111,57 @@ export class AgentSession {
       if (isRefused && attempt < 2) continue;
 
       this.running = started.ok;
+      this.played = { run: options, steps: [] };
+      const graphics = this.options.gpu && started.ok ? await this.inGame("driver.graphics") : undefined;
       return {
         ok: started.ok && !this.serverErrors.length,
         url: target.pathname + target.search,
         ...(started.problem ? { problem: started.problem } : {}),
         ...(this.serverErrors.length ? { compileErrors: this.serverErrors } : {}),
+        ...(graphics ? { graphics } : {}),
+        ...(isSoftware(graphics) ? { warning: "No graphics card can be used here: the processor draws the game, as without the gpu option." } : {}),
         ...scene,
       };
     }
   }
 
   /** Calls a tool in the page. */
-  call(name: AgentToolName, args: any = {}): Promise<any> {
-    return this.inGame(`call(${JSON.stringify(name)}, ${JSON.stringify(args)})`);
+  async call(name: AgentToolName, args: any = {}): Promise<any> {
+    const result = await this.inGame(`call(${JSON.stringify(name)}, ${JSON.stringify(args)})`);
+    if (name === "act" || name === "step" || name === "film" || (name === "state" && args.set)) this.record(name, args, result);
+    return result;
   }
 
   /** Changes props of the component given to `run`, then plays a frame. */
-  setProps(props: Record<string, any>): Promise<any> {
-    return this.inGame(`setProps(${JSON.stringify(props)})`);
+  async setProps(props: Record<string, any>): Promise<any> {
+    const result = await this.inGame(`setProps(${JSON.stringify(props)})`);
+    this.record("set_props", { props }, result);
+    return result;
+  }
+
+  /** @returns Why a condition is false now, or `null` when it is true. */
+  whyNot(condition: string): Promise<string | null> {
+    return this.inGame(`driver.whyNot(${JSON.stringify(condition)})`);
+  }
+
+  /** Writes a Vitest test with all that was played since the last run. */
+  async exportTest({ name, expect }: Pick<TestOptions, "name" | "expect">): Promise<{ code: string; notes: string[] }> {
+    const failures: string[] = [];
+    for (const condition of expect) {
+      const reason = await this.whyNot(condition);
+      if (reason) failures.push(`The test fails for now: ${reason}`);
+    }
+    const { logs } = await this.inGame(`call("logs", { level: "error" })`);
+    if (logs.length) failures.push(`The test fails for now: the game has errors, such as "${logs[0].message.split("\n")[0]}".`);
+    const { width, height, gpu } = this.options;
+    const { code, notes } = writeTest(this.played!, { name, expect, width, height, gpu });
+    // Vitest usually starts where the agent does
+    if (this.root !== process.cwd()) notes.push(`The test starts the game of the folder where Vitest runs: run it in ${this.root}, or give root to run.`);
+    return { code, notes: [...failures, ...notes] };
+  }
+
+  private record(tool: PlayedStep["tool"], args: any, { framesLeft, reached, played }: PlayedStep["result"]) {
+    this.played?.steps.push({ tool, args, result: { framesLeft, reached, played } });
   }
 
   /** PNG in base64 of the page, HTML included, or of the part covered by an element. */
@@ -182,8 +231,8 @@ export class AgentSession {
 
   private async startBrowser(): Promise<Browser> {
     if (this.browser && !this.browser.closed) return this.browser;
-    const { headed, width = 1280, height = 720 } = this.options;
-    return (this.browser = await Browser.launch({ headed, width, height }));
+    const { headed, gpu, width = 1280, height = 720 } = this.options;
+    return (this.browser = await Browser.launch({ headed, gpu, width, height }));
   }
 
   private startServer(): Promise<ViteDevServer> {

@@ -10,6 +10,7 @@ import { ComponentInstance, DisplayObject } from "./DisplayObject";
 import { ComponentFunction, h } from "../engine/signal";
 import { DisplayObjectProps } from "./types/DisplayObject";
 import { CanvasDOMElement, DOMElement } from "./DOMElement";
+import { useDOMSprite } from "./DOMSprite";
 import { isPercent } from "../utils/functions";
 
 
@@ -123,6 +124,7 @@ export class CanvasDOMContainer extends DisplayObject(PixiDOMContainer) {
   private static readonly DOM_UNSUPPORTED_TAGS = new Set([
     "Canvas",
     "Container",
+    "RenderLayer",
     "Graphics",
     "Rect",
     "Circle",
@@ -130,13 +132,20 @@ export class CanvasDOMContainer extends DisplayObject(PixiDOMContainer) {
     "Triangle",
     "Svg",
     "Mesh",
+    "Rope",
+    "Card3D",
     "Scene",
     "ParticlesEmitter",
     "Sprite",
+    "Gif",
     "Video",
     "Text",
+    "BitmapText",
+    "HTMLText",
     "TilingSprite",
+    "Particles",
     "Viewport",
+    "Capture",
     "NineSliceSprite",
     "Button",
     "Joystick",
@@ -244,6 +253,9 @@ export class CanvasDOMContainer extends DisplayObject(PixiDOMContainer) {
       if (CanvasDOMContainer.DOM_ALLOWED_TAGS.has(children.tag)) {
         return children;
       }
+      if (children.toDom) {
+        return children.toDom();
+      }
       const routedTag = CanvasDOMContainer.DOM_ROUTING_MAP[children.tag];
       if (routedTag) {
         children.propSubscriptions?.forEach((sub) => sub.unsubscribe());
@@ -254,7 +266,7 @@ export class CanvasDOMContainer extends DisplayObject(PixiDOMContainer) {
       }
       if (CanvasDOMContainer.DOM_UNSUPPORTED_TAGS.has(children.tag)) {
         throw new Error(
-          `Component ${children.tag} is not implemented for DOMContainer context yet. Only Sprite is supported.`
+          `Component ${children.tag} is not implemented for DOMContainer context yet. Only Sprite and <svg> are supported.`
         );
       }
       if (children.props?.children) {
@@ -398,5 +410,6 @@ export interface CanvasDOMContainer extends DisplayObjectProps { }
 registerComponent("DOMContainer", CanvasDOMContainer);
 
 export const DOMContainer: ComponentFunction<any> = (props) => {
+  useDOMSprite();
   return createComponent("DOMContainer", props);
 };

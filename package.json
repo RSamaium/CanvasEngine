@@ -9,6 +9,7 @@
     "test": "vitest run",
     "test:visual": "playwright test",
     "test:visual:update": "playwright test --update-snapshots",
+    "test:size": "node tests/size/check.mjs",
     "coverage": "vitest --coverage",
     "bench": "pnpm bench:reactivity && pnpm bench:render",
     "bench:reactivity": "tsx benchmarks/reactivity/index.ts",

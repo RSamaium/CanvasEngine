@@ -27,7 +27,9 @@ describe('left stick, with joypad.js', () => {
         });
         controls.setInputs({ up: direction('up'), down: direction('down'), left: direction('left'), right: direction('right'), gamepad: { enabled: true } });
         controls.start();
+        // joypad.js is still loading: the event must not be lost
         send('gamepadconnected');
+        await vi.dynamicImportSettled();
     });
 
     afterEach(() => {

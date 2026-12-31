@@ -11,6 +11,8 @@ export interface MountedCanvas {
 interface CanvasRegistry {
   canvases: Set<MountedCanvas>;
   listeners: Set<(canvas: MountedCanvas) => void>;
+  /** Libraries of the engine being downloaded. Until they arrive, some elements are not drawn. */
+  loading?: number;
 }
 
 /**
@@ -50,6 +52,15 @@ export const onCanvasMount = (listener: (canvas: MountedCanvas) => void): (() =>
   return () => {
     listeners.delete(listener);
   };
+};
+
+/** Tells the tools that a library is being downloaded, so that they do not play or draw the game without it. */
+export const trackLoading = <T>(download: Promise<T>): Promise<T> => {
+  const registry = getRegistry();
+  registry.loading = (registry.loading ?? 0) + 1;
+  return download.finally(() => {
+    registry.loading!--;
+  });
 };
 
 /** Records a canvas as mounted and returns what forgets it. */

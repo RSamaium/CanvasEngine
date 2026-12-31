@@ -1,0 +1,35 @@
+<Canvas backgroundColor="#16202e">
+  <Container>
+    <Text text="Click a torch to light it or put it out" x={30} y={24} size={16} color="#8fa7c1" />
+    <Gif src={torch} x={60} y={70} width={96} height={160} playing={isLit} click={toggle} cursor="pointer" />
+    <Gif src={torch} x={200} y={70} width={96} height={160} speed={3} />
+    <Gif src={torch} x={340} y={70} width={96} height={160} loop={false} playing={once} onComplete={finished} click={again} cursor="pointer" />
+    <Text text={label} x={60} y={240} size={14} color="#ffffff" />
+    <Text text="speed={3}" x={200} y={240} size={14} color="#ffffff" />
+    <Text text={end} x={340} y={240} size={14} color="#ffffff" />
+    <Container x={30} y={290} height={90} display="flex" gap={20}>
+      <Gif src={torch} />
+      <Gif src={torch} width={30} height={50} />
+      <Rect width={40} height={40} color="#ffd166" />
+    </Container>
+  </Container>
+</Canvas>
+
+<script>
+  import { computed, signal } from "canvasengine";
+  import torch from "./torch.gif";
+
+  const isLit = signal(true);
+  const toggle = () => isLit.set(!isLit());
+  const label = computed(() => (isLit() ? "playing" : "stopped"));
+  const once = signal(true);
+  const end = signal("loop={false}");
+  const finished = () => {
+    once.set(false);
+    end.set("finished, click to play");
+  };
+  const again = () => {
+    end.set("loop={false}");
+    once.set(true);
+  };
+</script>

@@ -1,0 +1,31 @@
+<Canvas backgroundColor="#16202e">
+  <Container>
+    <Text text="Press Tab, then Enter. The browser draws a frame around the focused element." x={30} y={24} size={16} color="#8fa7c1" />
+    <Container x={30} y={70} display="flex" gap={20}>
+    <Button text="Play" width={160} height={50} click={play} accessible={{ title: 'Start the game', tabIndex: 1 }} />
+    <Button text="Continue" width={160} height={50} disabled={noSave} accessible={{ tabIndex: 2 }} />
+    </Container>
+    <Container x={30} y={150} click={hurt} accessible={{ title: lifeTitle, tabIndex: 3 }}>
+      <Rect width={340} height={40} borderRadius={10} color="#3a1f2b" />
+      <Rect width={lifeWidth} height={40} borderRadius={10} color="#e4572e" />
+    </Container>
+    <Text text={lifeTitle} x={390} y={160} size={18} color="#ffffff" accessible={{ type: 'div' }} />
+    <Text text={message} x={30} y={220} size={18} color="#ffd166" />
+  </Container>
+</Canvas>
+
+<script>
+  import { computed, signal } from "canvasengine";
+
+  const life = signal(5);
+  const played = signal(0);
+  const noSave = signal(true);
+  const lifeTitle = computed(() => `Life: ${life()} of 5`);
+  const lifeWidth = computed(() => 340 * life() / 5);
+  const message = computed(() => `Game started ${played()} time(s)`);
+  const play = () => {
+    played.update((count) => count + 1);
+    noSave.set(false);
+  };
+  const hurt = () => life.update((value) => (value > 0 ? value - 1 : 5));
+</script>

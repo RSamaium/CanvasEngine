@@ -15,13 +15,16 @@ import type {
   TransformOrigin,
 } from "./types/DisplayObject";
 import { signal, type WritableSignal } from "@signe/reactive";
-import { BlurFilter, ObservablePoint, type Point, type Rectangle } from "pixi.js";
+import { BlurFilter, ObservablePoint, ViewContainer, type Point, type Rectangle } from "pixi.js";
 import * as FILTERS from "pixi-filters";
 import { isPercent, toNumeric } from "../utils/functions";
+import { isMainButton } from "../utils/pointer";
 import { BehaviorSubject, filter, Subject } from "rxjs";
 import {
   hasLayoutContainerProps,
   hasLayoutNodeProps,
+  hasRootLayoutProps,
+  hasTransformProps,
   isLayoutBorder,
   normalizeLayoutProps,
   requiresLayoutParent,
@@ -381,6 +384,25 @@ export function DisplayObject(extendClass): any {
       }
     }
 
+    /**
+     * Whether the element needs the layout library to have its place.
+     *
+     * The canvas is a flex container, so its children have a layout. A container without size, transform nor layout props is
+     * an empty box for it: it stays in the corner, and takes no place. A game made of such containers does not load the library.
+     */
+    needsLayoutLibrary(): boolean {
+      const props = this.fullProps;
+      if (this.#layoutDependentChildren.size > 0) return true;
+      if (props.isRoot) return hasRootLayoutProps(props) || hasTransformProps(props);
+      return (
+        this instanceof ViewContainer ||
+        props.width !== undefined ||
+        props.height !== undefined ||
+        hasTransformProps(props) ||
+        this.#hasLayoutNodeProps(props)
+      );
+    }
+
     setLayoutRootSize(width: Size, height: Size) {
       this.#layoutRootSize = { width, height };
       this.applyLayoutProps();
@@ -406,9 +428,12 @@ export function DisplayObject(extendClass): any {
           if (this.#element && isElementFrozen(this.#element)) {
             return;
           }
+          // PixiJS sends `pointertap` for each button of the mouse
+          if (event === 'click' && !isMainButton(args[0])) return;
           return this.#eventHandlers.get(event)?.(...args);
         };
 
+        // Unlike the `click` of PixiJS, `pointertap` is also sent for a finger
         const eventName = event === 'click' ? 'pointertap' : event;
         this.on(eventName, handler);
         this.#registeredEvents.set(eventName, handler);

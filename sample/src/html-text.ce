@@ -1,0 +1,31 @@
+<Canvas backgroundColor="#16202e">
+  <Container>
+    <HTMLText x={30} y={30} size={28} color="#ffffff" html="You win <b>50 coins</b>, <i>brave</i> <u>traveller</u>!" />
+    <Rect x={30} y={90} width={300} height={170} color="#1f2c3f" />
+    <HTMLText x={30} y={90} width={300} size={20} color="#d5e0ee" tags={tags}
+      html="The <gold>King</gold> wants you to bring back the <item>Sword of Dawn</item>. Beware: the <danger>Dragon</danger> never sleeps, and this line is cut at 300 pixels." />
+    <HTMLText x={380} y={90} size={20} color="#d5e0ee" html="<ul style='margin:0;padding-left:22px'><li>Lists</li><li><s>Struck</s> words</li><li>x<sup>2</sup> and H<sub>2</sub>O</li></ul>" />
+    <Container x={30} y={290} height={24} display="flex" gap={12} alignItems="center">
+      <Rect width={24} height={24} color="#ffd166" />
+      <HTMLText size={22} color="#ffffff" html={score} />
+      <Rect width={24} height={24} color="#ef476f" />
+    </Container>
+    <HTMLText x={30} y={350} size={20} color="#ffffff" html={`A player called <b>${name}</b>`} />
+  </Container>
+</Canvas>
+
+<script>
+  import { computed, escapeHTML, signal, tick } from "canvasengine";
+
+  const tags = {
+    gold: { fill: "#ffd166", fontWeight: "bold" },
+    item: { fill: "#7cc4ff", fontStyle: "italic" },
+    danger: { fill: "#ff5f6d", fontSize: 26 },
+  };
+  const points = signal(0);
+  const score = computed(() => `Score: <b>${points()}</b>`);
+  const name = escapeHTML("<img src=x onerror=alert(1)>");
+  tick(() => {
+    if (points() < 120) points.update((value) => value + 1);
+  });
+</script>

@@ -1,0 +1,63 @@
+<Canvas backgroundColor="#16202e">
+  <Container>
+    <Text text="Move the mouse: slack={120}, repeat" x={30} y={20} size={15} color="#8fa7c1" />
+    <Rope texture={rope} from={{ x: 80, y: 70 }} to={{ x: mouseX, y: mouseY }} slack={120} thickness={16} repeat={true} />
+    <Circle x={80} y={70} radius={9} color="#ffd166" />
+    <Circle x={mouseX} y={mouseY} radius={9} color="#ffd166" />
+
+    <Text text="points: a function of the time" x={30} y={330} size={15} color="#8fa7c1" />
+    <Rope texture={snake} points={swim} thickness={34} x={60} y={410} />
+
+    <Text text="points: a signal" x={600} y={330} size={15} color="#8fa7c1" />
+    <Rope texture={rope} points={corners} thickness={24} repeat={true} x={600} y={370} />
+    <Rect width={1100} height={320} alpha={0} color="#000000" pointermove={follow} />
+  </Container>
+</Canvas>
+
+<script>
+  import { signal } from "canvasengine";
+  import { Texture } from "pixi.js";
+
+  const paint = (width, height, draw) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    draw(canvas.getContext("2d"));
+    return Texture.from(canvas);
+  };
+  const rope = paint(32, 16, (context) => {
+    context.fillStyle = "#8a6239";
+    context.fillRect(0, 0, 32, 16);
+    context.strokeStyle = "#5a3d20";
+    context.lineWidth = 4;
+    for (const x of [-16, 0, 16, 32]) {
+      context.beginPath();
+      context.moveTo(x, 16);
+      context.lineTo(x + 16, 0);
+      context.stroke();
+    }
+  });
+  const snake = paint(256, 32, (context) => {
+    context.fillStyle = "#4caf6d";
+    context.beginPath();
+    context.moveTo(0, 16);
+    context.lineTo(200, 2);
+    context.ellipse(226, 16, 28, 15, 0, -1.6, 1.6);
+    context.fill();
+    context.fillStyle = "#1c3d28";
+    for (let x = 40; x < 190; x += 24) context.fillRect(x, 10, 10, 12);
+    context.beginPath();
+    context.arc(236, 9, 3, 0, 7);
+    context.arc(236, 23, 3, 0, 7);
+    context.fill();
+  });
+
+  const mouseX = signal(420);
+  const mouseY = signal(120);
+  const follow = (event) => {
+    mouseX.set(event.global.x);
+    mouseY.set(event.global.y);
+  };
+  const swim = (time) => Array.from({ length: 30 }, (_, i) => [i * 14, Math.sin(i * 0.35 - time * 5) * (6 + i * 0.6)]);
+  const corners = signal([[0, 0], [160, 0], [160, 90], [300, 90], [340, 10]]);
+</script>

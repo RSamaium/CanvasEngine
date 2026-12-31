@@ -1,33 +1,17 @@
-import { Application, ApplicationOptions } from "pixi.js";
+import { type Application, type ApplicationOptions, type AccessibilityOptions } from "pixi.js";
 import { Observable, Subscription } from "rxjs";
 import { ComponentFunction, h } from "./signal";
 import { useProps } from '../hooks/useProps';
-import { configureTeardown, registerAllComponents, registerComponent, type TeardownOptions } from './reactive';
-import { installLayoutIdlePatch } from './layoutIdlePatch';
-import { installLayoutVisibilityPatch } from './layoutVisibilityPatch';
-import { ensureYoga } from './yoga';
-
-// Import all components to ensure they are registered
-// This is done here (not in reactive.ts) to avoid circular dependencies
-// Components register themselves when their modules are imported
-import '../components/Canvas';
-import '../components/Container';
-import '../components/Sprite';
-import '../components/Text';
-import '../components/Graphic';
-import '../components/Mesh';
-import '../components/Viewport';
-import '../components/TilingSprite';
-import '../components/NineSliceSprite';
-import '../components/DOMContainer';
-import '../components/DOMElement';
-import '../components/ParticleEmitter';
+import { configureTeardown, registerComponent, type TeardownOptions } from './reactive';
+import { layoutsReady, loadLayout, loadLayoutWhenNeeded, registerRenderer } from './layoutLoader';
+import { createApplication } from './webgpu';
 
 /**
  * Extended options for bootstrapCanvas that includes component registration configuration.
  * 
  * @property components - Optional mapping of component names to their classes (can include mocks for testing)
- * @property autoRegister - If true (default), registers all default components before applying custom components. If false, only registers the specified components.
+ * @property autoRegister - No longer used: each component registers itself when it is imported. `registerAllComponents()` registers all of them.
+ * @property preference - `'webgl'` (default) or `'webgpu'`. WebGL is used when WebGPU is not available.
  * @property teardown - How removed element trees are destroyed, see `configureTeardown`.
  * `{ deferred: true }` spreads the destruction of a replaced scene over several frames.
  */
@@ -35,9 +19,16 @@ export interface BootstrapOptions extends ApplicationOptions {
   components?: {
     [name: string]: any; // ComponentClass
   };
-  autoRegister?: boolean; // true by default if components is not provided
-  enableLayout?: boolean; // true by default
+  /** @deprecated Has no effect: each component registers itself when it is imported */
+  autoRegister?: boolean;
+  /**
+   * When the layout library is downloaded: with the first element which needs it by default, before the start with `true`,
+   * never with `false`.
+   */
+  enableLayout?: boolean;
   teardown?: Partial<TeardownOptions>;
+  /** Settings of the HTML tags placed over the `accessible` elements. */
+  accessibilityOptions?: Partial<AccessibilityOptions>;
 }
 
 type BootstrapResult = {
@@ -57,7 +48,7 @@ type BootstrapResult = {
  * 
  * @example
  * ```typescript
- * // Default: all components registered automatically
+ * // The components used by MyComponent register themselves
  * await bootstrapCanvas(rootElement, MyComponent, {
  *   width: 800,
  *   height: 600
@@ -69,54 +60,45 @@ type BootstrapResult = {
  * // With mocks for testing
  * import { mockComponents } from '@canvasengine/testing';
  * await bootstrapCanvas(rootElement, MyComponent, {
- *   components: mockComponents,
- *   autoRegister: false
+ *   components: mockComponents
  * });
  * ```
  */
 export const bootstrapCanvas = async (rootElement: HTMLElement | null, canvas: ComponentFunction<any>, options?: BootstrapOptions): Promise<BootstrapResult> => {
   // Extract component registration options
-  const { components, autoRegister, enableLayout, teardown, ...appOptions } = options ?? {};
+  const { components, autoRegister: _autoRegister, enableLayout, teardown, ...appOptions } = options ?? {};
   if (teardown) {
     configureTeardown(teardown);
   }
   const layoutOptions = (appOptions as ApplicationOptions & {
     layout?: { throttle?: number };
   }).layout;
-  if (enableLayout !== false) {
-    const layoutModule = await import('@pixi/layout');
-    await ensureYoga();
-    installLayoutVisibilityPatch();
-    installLayoutIdlePatch(layoutModule);
-  }
+  if (enableLayout) await loadLayout();
+  else if (enableLayout !== false) await loadLayoutWhenNeeded();
   
-  // Handle component registration
-  if (components) {
-    if (autoRegister !== false) {
-      // Register all default components first, then override with custom ones
-      registerAllComponents();
-    }
-    // Register the specified components (overriding defaults if autoRegister is true)
-    Object.entries(components).forEach(([name, componentClass]) => {
-      registerComponent(name, componentClass);
-    });
-  } else {
-    // Default behavior: register all components
-    registerAllComponents();
-  }
-  
-  const app = new Application();
+  // Each component registers itself when it is imported, so a game only contains the ones it uses.
+  // The given ones come after, and replace them
+  Object.entries(components ?? {}).forEach(([name, componentClass]) => {
+    registerComponent(name, componentClass);
+  });
+
   const initOptions = {
     resizeTo: rootElement,
     autoStart: false,
     antialias: true,
     ...appOptions,
+    // The tags of the `accessible` elements stay when the mouse moves
+    accessibilityOptions: {
+      deactivateOnMouseMove: false,
+      ...options?.accessibilityOptions,
+    },
     layout: {
       throttle: 0,
       ...(layoutOptions ?? {}),
     },
   } as unknown as Partial<ApplicationOptions>;
-  await app.init(initOptions);
+  const app = await createApplication(initOptions);
+  if (enableLayout !== false) await registerRenderer(app.renderer, (initOptions as any).layout);
 
   const renderCanvasElement = (canvasElement: any) => {
     if (canvasElement.tag != 'Canvas') {
@@ -153,7 +135,7 @@ export const bootstrapCanvas = async (rootElement: HTMLElement | null, canvas: C
 
             if (!resolved) {
               resolved = true;
-              Promise.resolve().then(() => {
+              layoutsReady().then(() => {
                 resolve({
                   ...result,
                   hmrSubscription
@@ -169,5 +151,7 @@ export const bootstrapCanvas = async (rootElement: HTMLElement | null, canvas: C
     });
   }
 
-  return renderCanvasElement(await canvasElement);
+  const result = renderCanvasElement(await canvasElement);
+  await layoutsReady();
+  return result;
 };

@@ -20,6 +20,29 @@ Use the same props as `Sprite`:
 
 - See `docs/components/sprite.md`
 
+## SVG in DOMContainer
+
+An `<svg>` placed anywhere under a `DOMContainer` is an element of the page, drawn by the browser and not by PixiJS. Use it for the icon of a button, for example:
+
+```html
+<DOMContainer>
+  <button style="color: green">
+    <svg width="16" height="16" viewBox="0 0 16 16">
+      <path d="M2 2l12 6-12 6z" fill="currentColor" />
+    </svg>
+    Play
+  </button>
+</DOMContainer>
+```
+
+All the SVG tags work (`rect`, `circle`, `ellipse`, `path`, `text`, `image`, `g`...), and the CSS of the page applies to them. The [`Svg`](/components/svg) component with its `content` prop gives the same result.
+
+::: warning
+- What is inside `<svg>` is static: `{...}` is not evaluated there. To change a color, use `currentColor` and change the `color` of the HTML parent. Put the events (`click`...) on the HTML parent too.
+- `<Svg src="..." />` does not work in a `DOMContainer`: use `<img src="..." />`.
+- The markup is added to the page: do not give the `content` prop a text written by a user.
+:::
+
 ## Form Elements with Reactive Signals
 
 For form elements (`input`, `textarea`, `select`), the component supports reactive two-way data binding using signals:
@@ -256,3 +279,8 @@ The component supports all standard DOM events:
 - **Form events**: `submit`, `reset`, `change`, `input`, `focus`, `blur`
 - **Drag events**: `drag`, `dragend`, `dragenter`, `dragleave`, `dragover`, `drop`, `dragstart`
 - **Other events**: `wheel`, `scroll`, `resize`, `contextmenu`, `select`
+
+::: tip
+On an HTML element, `blur` is the event sent when the element loses the focus. On the other components, `DOMContainer` included, `blur` is the strength of the blur filter.
+:::
+

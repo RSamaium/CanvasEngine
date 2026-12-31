@@ -342,7 +342,7 @@ describe('Text Component', () => {
         expect(instance.typewriterOptions.sound.src).toBe('/assets/typewriter.mp3')
         expect(instance.typewriterOptions.sound.volume).toBe(0.5)
         expect(instance.typewriterOptions.sound.rate).toBe(1.0)
-        expect(instance.typewriterSound).toBeDefined()
+        await vi.waitFor(() => expect(instance.typewriterSound).toBeDefined())
         expect(instance.soundDuration).toBe(0) // Initially 0 until sound loads
     })
 

@@ -1,6 +1,6 @@
 import { ControlsBase, Controls } from "./ControlsBase";
 import { WritableSignal } from "@signe/reactive";
-import 'joypad.js'
+import { joypad, withLibrary } from "../engine/libraries";
 
 /**
  * Gamepad configuration interface
@@ -122,6 +122,7 @@ export class GamepadControls extends ControlsBase {
     private gamepadAxisDate: number = 0;
     private gamepadMoveInterval: any = null;
     private joypad: any = null;
+    private cancelLoading?: () => void;
     private connectCallbacks: Array<() => void> = [];
     private disconnectCallbacks: Array<() => void> = [];
     private currentPower: number = 0;
@@ -141,6 +142,8 @@ export class GamepadControls extends ControlsBase {
      * Cleanup gamepad event listeners and intervals
      */
     protected cleanup(): void {
+        this.cancelLoading?.();
+        this.cancelLoading = undefined;
         for (const subscription of this.joypadSubscriptions) {
             subscription?.unsubscribe?.();
         }
@@ -159,8 +162,13 @@ export class GamepadControls extends ControlsBase {
         
         const joypadLib = (window as any)['joypad'];
 
+        if (!joypadLib && typeof navigator.getGamepads === 'function') {
+            this.loadJoypad();
+            return;
+        }
+
         if (!joypadLib) {
-            // joypad.js not available
+            // No Gamepad API in this browser
             // Set initial state if signal is provided
             if (this.gamepadConfig.gamepadConnected) {
                 this.gamepadConfig.gamepadConnected.set(false);
@@ -186,6 +194,24 @@ export class GamepadControls extends ControlsBase {
             this.joypad.on('button_press', (e: any) => this.handleGamepadButtonPress(e)),
             this.joypad.on('axis_move', (e: any) => this.handleGamepadAxisMove(e))
         ];
+    }
+
+    /** joypad.js is downloaded with the first controls. A gamepad connected in the meantime is announced again. */
+    private loadJoypad(): void {
+        if (this.cancelLoading) return;
+        let missed: any;
+        const onConnected = (event: Event) => { missed = event; };
+        window.addEventListener('gamepadconnected', onConnected);
+        const cancel = withLibrary(joypad, 'The gamepad library', () => {
+            window.removeEventListener('gamepadconnected', onConnected);
+            this.cancelLoading = undefined;
+            this.initGamepad();
+            if (missed) window.dispatchEvent(Object.assign(new Event('gamepadconnected'), { gamepad: missed.gamepad }));
+        });
+        this.cancelLoading = () => {
+            window.removeEventListener('gamepadconnected', onConnected);
+            cancel();
+        };
     }
 
     /** joypad.js filters the axes itself, with a threshold of 0.8 unless it is told otherwise. */
