@@ -1,5 +1,25 @@
 import { defineConfig } from 'vitepress';
 import llmstxt from 'vitepress-plugin-llms'
+import { compile } from '@canvasengine/compiler/browser'
+
+/**
+ * Compiles the `.ce` files of the site. The Vite plugin of the compiler needs
+ * Vite 8 and VitePress brings Vite 5, so the site calls the compiler itself.
+ */
+const canvasEngineComponents = () => ({
+  name: 'canvasengine-components',
+  enforce: 'pre' as const,
+  transform(code: string, id: string) {
+    if (id.endsWith('.ce')) return { code: compile(code, id).code, map: null }
+
+    // Vite 5 breaks `let { a } = await import(b).then(c)` in a build: it reads
+    // `a` before it calls `then`. Parentheses keep it from touching the line.
+    const awaitedImport = /await (import\([^)]*\)\.then\(\((\w+)\) => \2\.\w+\))/g
+    if (id.includes('/canvasengine/dist/') && awaitedImport.test(code)) {
+      return { code: code.replace(awaitedImport, 'await ($1)'), map: null }
+    }
+  },
+})
 
 const guideMenu = [
   {
@@ -332,6 +352,6 @@ export default defineConfig({
     sidebar: guideMenu,
   },
   vite: {
-    plugins: [llmstxt()]
+    plugins: [canvasEngineComponents(), llmstxt({ ignoreFiles: ['demo/*'] })]
   },
 })
