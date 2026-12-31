@@ -31,6 +31,10 @@ test("the hero moves to the right", async () => {
 The test must run in the `node` environment: the game is in the browser, not in the test. It works with any test runner, and in a plain Node script.
 :::
 
+::: tip
+An agent can write such a test from a game it has just played, with the [`export_test`](/agent/mcp#keep-a-game-as-a-test) tool of the MCP server.
+:::
+
 ## `run(target, options)`
 
 `target` is the path of a `.ce` file, or a page of the project such as `/?level=2`. Default: `/`. The call fails, with the errors of the game, when it does not start.
@@ -51,6 +55,7 @@ The test must run in the `node` environment: the game is in the browser, not in 
 | --- | --- |
 | `step(frames = 1)` | Plays frames, 60 per second |
 | `stepUntil(condition, { frames = 600 })` | Plays until a [condition](/agent/mcp#wait-for-a-moment) is met, such as `"#enemy gone"`. Fails when it is not met in this number of frames |
+| `expect(condition)` | Fails when a [condition](/agent/mcp#wait-for-a-moment) is false now, such as `"state.score == 1"`. No frame is played |
 | `press(key, { frames = 3 })` | Holds a key, or a [button of the gamepad](/agent/mcp#touch-gamepad-and-right-click) such as `"gamepad_a"`, then releases it |
 | `keyDown(key)`, `keyUp(key)` | Holds a key during other actions |
 | `stick({ x, y }, { side = "left", frames })` | Pushes a stick of the gamepad, from -1 to 1. Without `frames`, it stays pushed until `{ x: 0, y: 0 }` |

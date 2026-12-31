@@ -60,12 +60,12 @@ async function callTool(session: AgentSession, name: string, args: any) {
   }
 }
 
-/** The scene and the images are sent apart: inside JSON, they could not be read. */
-function toContent({ scene, image, ...result }: any) {
+/** The scene, the code and the images are sent apart: inside JSON, they could not be read. */
+function toContent({ scene, code, image, ...result }: any) {
   const content: Array<{ type: "text"; text: string } | { type: "image"; data: string; mimeType: string }> = [
     { type: "text", text: JSON.stringify(result) },
   ];
-  if (scene) content.push({ type: "text", text: scene });
+  for (const text of [scene, code]) if (text) content.push({ type: "text", text });
   if (image) content.push({ type: "image", data: image.slice(image.indexOf(",") + 1), mimeType: "image/png" });
   return content;
 }

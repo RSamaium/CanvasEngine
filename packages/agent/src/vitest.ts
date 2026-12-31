@@ -46,6 +46,20 @@ export class Game {
     return result;
   }
 
+  /**
+   * Fails when a condition is false now. No frame is played.
+   *
+   * @example
+   * ```ts
+   * await game.expect("state.score == 1")
+   * await game.expect("#coin.visible == false")
+   * ```
+   */
+  async expect(condition: string): Promise<void> {
+    const reason = await this.session.whyNot(condition);
+    if (reason) throw new Error(reason);
+  }
+
   /** PNG with several views of the game while it plays, to look at a movement. */
   async film({ frames, shots, selector }: FilmOptions = {}): Promise<Uint8Array> {
     const { image } = await this.play<FilmResult>("film", { frames, shots, selector });

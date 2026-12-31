@@ -104,6 +104,24 @@ export const hostTools: HostTool[] = [
     execute: (session, { props }) => session.setProps(props),
   }),
   define({
+    name: "export_test",
+    description:
+      "Write a Vitest test that plays the game again, with every act, step, state and set_props since the last run, then verifies what you expect. To get a short test: run, play only what matters, export. Returns the code: put it in a file such as tests/coin.spec.ts, then run it. notes tells what to fix first, and what is false for now: a test that fails can show a bug to correct.",
+    inputSchema: object({
+      name: { type: "string", description: "What the test shows: the hero takes the coin" },
+      expect: {
+        type: "array",
+        items: { type: "string" },
+        description: "What is true at the end, at least one condition written as in step until: \"state.score == 1\", \"#coin.visible == false\", \"#boss gone\"",
+      },
+    }, ["name", "expect"]),
+    readOnly: true,
+    async execute(session, { name, expect }) {
+      if (!expect.length) throw new Error("expect needs at least one condition: a test that verifies nothing always passes.");
+      return session.exportTest({ name, expect });
+    },
+  }),
+  define({
     name: "stop",
     description: "Close the game and its browser.",
     inputSchema: object(),

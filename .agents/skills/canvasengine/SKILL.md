@@ -68,7 +68,7 @@ How to use them well:
 
 When the tools are not available, say that the game was not played, and offer to add them. Do not install anything without the agreement of the user. The setup is in `https://canvasengine.net/agent/mcp.md`: the `@canvasengine/agent` package as a dev dependency, and a server in `.mcp.json`. The client must be restarted afterwards.
 
-To keep a check in the project, write a test with `@canvasengine/agent/vitest`, which plays the game the same way: see `https://canvasengine.net/agent/testing.md`.
+To keep a check in the project, call `run`, play only what matters, then call `export_test` with what must be true at the end. It returns a Vitest test: put it with the other tests of the project, and run it. To write more by hand, see `https://canvasengine.net/agent/testing.md`.
 
 ## Implementation Checklist
 

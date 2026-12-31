@@ -65,6 +65,7 @@ Add them to `args`.
 | `state` | Reads or changes what the game shares with [`expose()`](/agent/#share-the-state-of-the-game) |
 | `screenshot` | Shows the page, or one element |
 | `logs` | Reads the console |
+| `export_test` | Writes a [Vitest test](#keep-a-game-as-a-test) that plays the same game again |
 | `stop` | Closes the game |
 
 `act`, `step`, `film`, `state` and `set_props` answer with what changed, the new errors, and the impossible values:
@@ -158,6 +159,46 @@ To film an action, start it with `act` just before.
 ::: warning
 The film shows the canvas only. For the HTML placed over it, use `screenshot`.
 :::
+
+## Keep a Game as a Test
+
+`export_test` writes the test that plays again all that was played since the last `run`, then verifies what you expect:
+
+```json
+{ "name": "the hero takes the coin", "expect": ["state.score == 1", "#coin.visible == false"] }
+```
+
+The agent gets this code, and puts it in a file of your project:
+
+```ts
+// @vitest-environment node
+import { afterEach, expect, test } from "vitest"
+import { run, type Game } from "@canvasengine/agent/vitest"
+
+let game: Game
+afterEach(() => game?.close())
+
+test("the hero takes the coin", async () => {
+  game = await run("/")
+  await game.keyDown("right")
+  await game.stepUntil("state.score > 0")
+  await game.keyUp("right")
+
+  await game.expect("state.score == 1")
+  await game.expect("#coin.visible == false")
+  expect(await game.errors()).toEqual([])
+}, 60_000)
+```
+
+The conditions of `expect` are those of [`step` with `until`](#wait-for-a-moment), except `changes`. Calls that only read the game, or that failed, are not in the test.
+
+The answer also has `notes`, with what to fix first: a condition that is false for now, an error of the game, or an element without `id`. A test that fails is still written, as it can show a bug to correct.
+
+::: tip
+For a short test, ask the agent to call `run` again, then to play only what matters. Prefer `step` with `until` to a number of frames: the test still passes when the game becomes a little faster or slower.
+:::
+
+To run the test, see [Test a Game in a Browser](/agent/testing).
 
 ## Slow Games
 

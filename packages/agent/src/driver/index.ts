@@ -200,6 +200,18 @@ export class Driver {
   }
 
   /**
+   * Verifies a condition now, without playing.
+   *
+   * @param condition - Written as for `stepUntil`: `state.score == 1`, `#coin.visible == false`, `#boss gone`.
+   * @returns Why it is false, or `null` when it is true.
+   */
+  whyNot(condition: string): string | null {
+    if (/\schanges\s*$/.test(condition)) throw new Error(`"${condition}" needs time: use it to wait, not to verify.`);
+    const goal = new Condition(condition, this.inspector, this.state);
+    return goal.isMet() ? null : goal.explain("is false");
+  }
+
+  /**
    * Pauses the time, plays, and returns several views of the scene in one image: what a movement, a color or a shader
    * looks like. HTML elements placed over the canvas are not in it.
    */
