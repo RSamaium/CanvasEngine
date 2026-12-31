@@ -52,7 +52,10 @@ async function look(page: Page, center: { x: number; y: number }, zoom: number, 
     },
     { zoom, shift, center },
   );
-  await page.waitForTimeout(150);
+  // a slow machine may not have drawn the new view after a fixed time
+  await page.evaluate(async () => {
+    for (let i = 0; i < 5; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+  });
   const png = (await page.screenshot()).toString("base64");
   return page.evaluate(
     async ({ png, zoom, shift }) => {
