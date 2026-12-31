@@ -17,7 +17,9 @@ for (const [folder, name] of [["core", "canvasengine"], ["presets", "@canvasengi
 }
 
 const pixi = path.join(installed, "pixi.js");
-if (!fs.existsSync(pixi)) fs.symlinkSync(fs.realpathSync(path.join(packages, "core/node_modules/pixi.js")), pixi, "junction");
+// Made again each time: the version may have changed since the last check
+fs.rmSync(pixi, { force: true, recursive: true });
+fs.symlinkSync(fs.realpathSync(path.join(packages, "core/node_modules/pixi.js")), pixi, "junction");
 
 // "await" is the "full" game, started by `main-await.ts`
 export const games = ["basic", "weather", "full", "await", "by-name"];
