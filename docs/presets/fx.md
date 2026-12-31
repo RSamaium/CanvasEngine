@@ -16,7 +16,7 @@
 ```html
 <Canvas>
   <Fx name="hitSpark" trigger={hit} x={240} y={180} />
-  <Fx name="campfire" x={420} y={300} loop />
+  <Fx name="campfire" x={420} y={300} loop={true} />
 </Canvas>
 
 <script>
@@ -50,8 +50,8 @@ import { FX_PRESETS } from '@canvasengine/presets'
 
 ```html
 <Fx name="fireball" trigger={cast} x={enemyX} y={enemyY} />
-<Fx name="statusPoison" x={0} y={-40} loop />
-<Fx name="magicCircle" loop scale={1.5} />
+<Fx name="statusPoison" x={0} y={-40} loop={true} />
+<Fx name="magicCircle" loop={true} scale={1.5} />
 ```
 
 Attack presets strike toward the right. Aim them with `rotation` (radians) or mirror them with `scale={[-1, 1]}`:
@@ -78,7 +78,7 @@ Every preset can be adapted without copying it:
 <Fx name="fireball" trigger={cast} color="#5dff6a" intensity={1.5} sizeScale={1.3} />
 
 <!-- Ice aura turned into a golden one -->
-<Fx name="shieldBarrier" loop hueShift={-150} />
+<Fx name="shieldBarrier" loop={true} hueShift={-150} />
 ```
 
 | Prop | Description |
@@ -330,7 +330,7 @@ const aura = {
 Use it with `loop` on the component:
 
 ```html
-<Fx preset={aura} x={playerX} y={playerY} loop />
+<Fx preset={aura} x={playerX} y={playerY} loop={true} />
 ```
 
 ### Tuning Rules
@@ -518,6 +518,7 @@ Recommended export:
 | `timeScale` | `number \| Signal<number>` | `1` | Multiplies update speed |
 | `target` | `{ x, y } \| Signal<{ x, y }>` | - | Target position relative to the container, for paths with `pathSpace: 'target'` and `at: 'target'` (see [Caster-to-target paths](#caster-to-target-paths)) |
 | `maxParticles` | `number` | `600` | Particle cap |
+| `seed` | `number` | Drawn with `Math.random()` | Seed of the particles, read once at creation: the same number gives the same effect each time |
 | `preload` | `boolean` | `true` | Loads image/spritesheet assets before spawning |
 | `missingTexture` | `'shape' \| 'skip' \| 'error'` | `'shape'` | Behavior when an image texture is unavailable |
 | `color` | `string \| number` | - | Recolors the preset (see [Customizing a Preset](#customizing-a-preset)) |
