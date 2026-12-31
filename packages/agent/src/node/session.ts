@@ -27,6 +27,8 @@ export interface RunOptions {
   props?: Record<string, any>;
   /** Page of the project to open, instead of a component. Default: `/`. */
   page?: string;
+  /** Gives the page a touch screen, for a game that shows its joystick only on a phone. Default: false. */
+  touch?: boolean;
   /** Makes `Math.random()` always give the same numbers. Default: 1. */
   seed?: number;
 }
@@ -56,7 +58,7 @@ export class AgentSession {
    *
    * @returns `ok: false` with the errors when the game does not start.
    */
-  async run({ component, props = {}, page = "/", seed = 1 }: RunOptions = {}): Promise<any> {
+  async run({ component, props = {}, page = "/", touch = false, seed = 1 }: RunOptions = {}): Promise<any> {
     const server = await this.startServer();
     let url = page;
     if (component) {
@@ -82,7 +84,7 @@ export class AgentSession {
       // The file watcher may not have seen the last edit yet
       server.moduleGraph.invalidateAll();
       const browser = await this.startBrowser();
-      await browser.open(target.href, script);
+      await browser.open(target.href, script, touch);
       const started = await this.evaluate(`globalThis[${JSON.stringify(PAGE_KEY)}].start()`, 40_000);
       if (attempt < 3 && deps !== (await this.settledDepsVersion(server))) continue;
 

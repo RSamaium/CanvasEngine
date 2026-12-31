@@ -86,6 +86,7 @@ export const hostTools: HostTool[] = [
       component: { type: "string", description: "Path of a .ce file to show alone. Default: the page of the project." },
       props: { type: "object", description: "Props for the component. Only those given here can change later with set_props." },
       page: { type: "string", description: "Page of the project, such as /?level=2. Default: /" },
+      touch: { type: "boolean", description: "The page has a touch screen, as on a phone, for a game that shows its joystick only there. Default: false" },
       seed: { type: "integer", description: "Seed of Math.random(), the same on each run. Default: 1" },
     }),
     readOnly: false,

@@ -111,6 +111,107 @@ describe.skipIf(!canRun)("a game in a real browser", { timeout: 60_000 }, () => 
     expect(await events()).toEqual(["play"]);
   });
 
+  /** What the scene of the inputs was told by an action. */
+  const told = async (action: () => Promise<unknown>) => {
+    await game.setState({ events: [] });
+    await action();
+    return events();
+  };
+
+  test("uses the right button of the mouse", async () => {
+    await start("src/inputs.ce");
+    expect(await told(() => game.click("#target", { button: "right" }))).toEqual(expect.arrayContaining(["rightdown", "rightclick"]));
+    expect(await told(() => game.click("#target"))).toEqual(["click"]);
+    expect(await told(() => game.click("css=.attack", { button: "right" }))).toEqual(["menu"]);
+    expect(await told(async () => {
+      await game.hover("css=.knob");
+      await game.hover("#hero");
+    })).toEqual(["pointerenter mouse", "pointermove mouse", "pointerleave mouse"]);
+    expect(await game.errors()).toEqual([]);
+  });
+
+  test("plays with several fingers", async () => {
+    await start("src/inputs.ce");
+    expect(await game.getAll("#phone")).toEqual([]);
+    await start("src/inputs.ce", { touch: true });
+    expect(await game.getAll("#phone")).toHaveLength(1);
+
+    expect(await told(() => game.tap("#target"))).toEqual(["touchstart 2", "tap", "click"]);
+    expect(await told(() => game.tap("css=.attack"))).toEqual(["html touchstart 1", "html click"]);
+
+    // A thumb on the joystick, another one on a button
+    await game.touchDown("#joystick");
+    await game.touchMove({ x: 300, y: 570 });
+    expect((await game.state()).direction).toBe("right");
+    expect(await told(() => game.tap("#target"))).toEqual(["touchstart 3", "tap", "click"]);
+    expect(await told(async () => {
+      expect((await game.tap("css=.attack")).warning).toContain("a browser sends no click to HTML");
+    })).toEqual(["html touchstart 2"]);
+    expect((await game.state()).direction).toBe("right");
+    await expect(game.touchDown("#target")).rejects.toThrow("Finger 1 is already on the screen");
+    await game.touchUp();
+    expect((await game.state()).direction).toBe("none");
+    await expect(game.touchUp()).rejects.toThrow("Finger 1 is not on the screen");
+    await expect(game.touchMove("#target", { finger: 2 })).rejects.toThrow("Finger 2 is not on the screen");
+
+    // The button keeps the finger that went elsewhere, and a slide is not a click
+    expect(await told(async () => {
+      await game.touchDown("css=.knob");
+      await game.touchMove({ x: 900, y: 600 }, { frames: 1 });
+      await game.touchUp();
+    })).toEqual(["pointerenter touch", "pointerdown touch", "pointermove touch", "pointerleave touch"]);
+    expect(await told(async () => {
+      await game.touchDown("css=.attack");
+      await game.touchMove({ x: 900, y: 600 });
+      await game.touchUp();
+    })).toEqual(["html touchstart 1"]);
+    expect(await game.errors()).toEqual([]);
+  });
+
+  test("moves and zooms a map", async () => {
+    await start("src/zoom.ce");
+    // Only the right button moves this one
+    expect((await game.drag({ x: 500, y: 500 }, { x: 400, y: 450 })).changed).toEqual([]);
+    const { changed } = await game.drag({ x: 500, y: 500 }, { x: 400, y: 450 }, { button: "right" });
+    expect(changed).toEqual(["#view: camera.x 0 -> 100, camera.y 0 -> 50"]);
+
+    const zoom = async () => (await game.get("#view")).camera!.zoom;
+    await game.pinch("#tree", 2);
+    const near = await zoom();
+    expect(near).toBeGreaterThan(1.5);
+    await game.pinch("#tree", 0.5);
+    expect(await zoom()).toBeLessThan(near * 0.7);
+    await expect(game.pinch("#tree", 0)).rejects.toThrow("scale must be more than 0");
+  });
+
+  test("plays with a gamepad", async () => {
+    await start("src/inputs.ce");
+    expect((await game.state()).gamepadConnected).toBe(false);
+    expect(await told(() => game.press("gamepad_a"))).toEqual(["action"]);
+    expect((await game.state()).gamepadConnected).toBe(true);
+    expect(await told(() => game.press("button_1"))).toEqual(["back"]);
+
+    const x = async () => (await game.get("#hero")).x;
+    await game.stick({ x: 1, y: 0 }, { frames: 30 });
+    expect(await x()).toBeGreaterThanOrEqual(240);
+    // Held until it is released, with a button pressed meanwhile
+    await game.step(20);
+    const right = await x();
+    await game.stick({ x: -1, y: 0 });
+    expect(await told(() => game.press("gamepad_a", { frames: 20 }))).toEqual(["action"]);
+    await game.stick({ x: 0, y: 0 });
+    await game.step(20);
+    const left = await x();
+    expect(left).toBeLessThanOrEqual(right - 100);
+    await game.step(20);
+    expect(await x()).toBe(left);
+
+    await expect(game.stick({ x: 2, y: 0 })).rejects.toThrow("from -1 to 1");
+    expect(await game.errors()).toEqual([]);
+    await start("src/zoom.ce");
+    expect((await game.press("gamepad_a")).warning).toBe("Nothing in the game reads the gamepad.");
+  });
+
   test("the same steps give the same game", async () => {
     const play = async () => {
       await start();

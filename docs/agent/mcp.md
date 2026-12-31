@@ -56,10 +56,10 @@ Add them to `args`.
 | --- | --- |
 | `describe` | Lists the components of the project, of the engine and of `@canvasengine/presets`, or the props of one of them |
 | `check` | Checks `.ce` files without running them: syntax, unknown names, missing imports, unknown or missing props |
-| `run` | Starts the game, a page of it, or one component alone with chosen props, then stops the time |
+| `run` | Starts the game, a page of it, or one component alone with chosen props, then stops the time. With `touch`, the page has a [touch screen](#touch-gamepad-and-right-click) |
 | `set_props` | Changes the props of the component started with `run` |
 | `inspect` | Reads the scene, or every detail of one element |
-| `act` | Presses a key, clicks, hovers, drags, scrolls or types |
+| `act` | Presses a key, clicks, hovers, drags, scrolls or types. Also plays with [fingers or a gamepad](#touch-gamepad-and-right-click) |
 | `step` | Plays a number of frames, or [until something happens](#wait-for-a-moment) |
 | `film` | Plays, and shows [several views in one image](#see-a-movement) |
 | `state` | Reads or changes what the game shares with [`expose()`](/agent/#share-the-state-of-the-game) |
@@ -82,7 +82,37 @@ The state comes first, then the elements with an `id`, then the others. Only the
 
 A value that went further than its start and its end is given with its extremes: `#hero: y 300 -> 300 (min 200)` is a jump. An element that came and went between the two is there too: `#bullet: added then removed`.
 
+A [`Viewport`](/components/viewport) that moves is given with its camera: `#map: camera.x 0 -> 100, camera.zoom 1 -> 2`.
+
 A click also tells which element received it, and warns when another one is in front of the target, or when the button is disabled.
+
+## Touch, Gamepad and Right Click
+
+| `action` | What it does |
+| --- | --- |
+| `click`, `drag` with `"button": "right"` | Uses the right button of the mouse |
+| `tap` | Touches an element for `frames`, 3 by default |
+| `touch_down`, `touch_move`, `touch_up` | Holds a finger on `target`, slides it to `to` (or `toX` and `toY`), lifts it. `finger` is its number, 1 by default |
+| `pinch` | Spreads two fingers around `target` when `scale` is more than 1, brings them together when it is less |
+| `press`, `key_down`, `key_up` with `"key": "gamepad_a"` | Uses a button of the gamepad |
+| `stick` | Pushes a stick of the gamepad: `x` from -1 (left) to 1 (right), `y` from -1 (up) to 1 (down). `side` is `left` by default |
+
+For example, to run with a [joystick](/components/joystick) and attack at the same time, call `act` with:
+
+```json
+{ "action": "touch_down", "target": "#joystick" }
+{ "action": "touch_move", "toX": 300, "toY": 570 }
+{ "action": "tap", "target": "#attack" }
+{ "action": "touch_up" }
+```
+
+`tap` takes a finger that is free. A game that shows its joystick only on a phone needs `run` with `{ "touch": true }`: the page then believes that it has a touch screen.
+
+The buttons of the gamepad are `gamepad_a`, `_b`, `_x`, `_y`, `_lb`, `_rb`, `_lt`, `_rt`, `_select`, `_start`, `_l3`, `_r3`, `_up`, `_down`, `_left`, `_right` and `_home`, or `button_0` to `button_16` as in the [controls](/directives/controls). The gamepad is plugged in the first time it is used. With `frames`, a stick is released at the end. Without, it stays pushed until `x` and `y` are 0.
+
+::: tip
+While a finger is on the screen, browsers send no `click` to the HTML touched by another one, and neither does the agent: a warning tells it. Use `touchstart` for the HTML buttons of a game played with two thumbs.
+:::
 
 ## Wait for a Moment
 
