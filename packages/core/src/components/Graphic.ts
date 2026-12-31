@@ -1,6 +1,6 @@
 import { Effect, effect, isSignal, untracked, WritableSignal } from "@signe/reactive";
 import { Assets, ObservablePoint, Graphics as PixiGraphics } from "pixi.js";
-import { createComponent, Element, registerComponent } from "../engine/reactive";
+import { createComponent, destroyElement, Element, registerComponent } from "../engine/reactive";
 import { ComponentInstance, DisplayObject } from "./DisplayObject";
 import { DisplayObjectProps } from "./types/DisplayObject";
 import { SignalOrPrimitive } from "./types";
@@ -429,9 +429,11 @@ export function Triangle(props: TriangleProps) {
  * // Legacy usage
  * const svgLegacy = Svg({ svg: "<svg>...</svg>" });
  * ```
+ *
+ * In a `DOMContainer`, `content` and `svg` are not drawn by PixiJS: they become an `<svg>` element of the page.
  */
 export function Svg(props: SvgProps) {
-  return Graphics({
+  const element = Graphics({
     draw: async (g) => {
       if (props.src) {
         // Load SVG from source URL with graphics context parsing
@@ -454,5 +456,27 @@ export function Svg(props: SvgProps) {
       }
     },
     ...props
-  })
+  });
+
+  const markup = props.content || props.svg;
+  if (markup && !props.src) {
+    let domSvg: Element | undefined;
+    element.toDom = () => (domSvg ??= createDomSvg(element, markup));
+  }
+  return element;
 }
+
+/** Creates the `<svg>` of the page. What the component has set up (`mount`, effects) goes with it. */
+const createDomSvg = (element: Element, markup: string): Element => {
+  // The HTML parser creates the tags in the SVG namespace: `createElement("rect")` would give an unknown HTML tag, never displayed
+  const template = document.createElement("template");
+  template.innerHTML = markup;
+  element.propSubscriptions.forEach((sub) => sub.unsubscribe());
+
+  const domSvg = createComponent("DOMElement", { element: { value: template.content.querySelector("svg") } });
+  domSvg.effectSubscriptions = element.effectSubscriptions;
+  domSvg.effectMounts = element.effectMounts;
+  // A condition or a loop only knows the element it has created
+  element.effectUnmounts.push(() => destroyElement(domSvg));
+  return domSvg;
+};

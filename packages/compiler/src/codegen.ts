@@ -25,7 +25,7 @@ const EVENT_ATTRIBUTES = new Set([
   "touchcancel", "rightclick", "keydown", "keyup", "keypress",
 ]);
 
-// Props kept on a DOMElement itself instead of its HTML `attrs`
+// Props kept on a DOMElement itself instead of its HTML `attrs`. `blur` is not one of them: on an HTML element, it is the event.
 const DISPLAY_OBJECT_ATTRIBUTES = new Set([
   "x", "y", "scale", "anchor", "skew", "tint", "rotation", "angle",
   "zIndex", "roundPixels", "cursor", "visible", "alpha", "pivot", "filters", "maskOf",
@@ -33,7 +33,7 @@ const DISPLAY_OBJECT_ATTRIBUTES = new Set([
   "aspectRatio", "flexGrow", "flexShrink", "flexBasis", "rowGap", "columnGap",
   "positionType", "top", "right", "bottom", "left", "objectFit", "objectPosition",
   "transformOrigin", "flexDirection", "justifyContent", "alignItems", "alignContent",
-  "alignSelf", "margin", "padding", "border", "gap", "blur", "shadow", "outline",
+  "alignSelf", "margin", "padding", "border", "gap", "shadow", "outline",
   "clip", "occlusion",
 ]);
 

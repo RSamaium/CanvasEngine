@@ -55,6 +55,8 @@ export interface Element<T = ComponentInstance> {
   pendingUpdates?: Map<string, () => void>;
   /** Set once the element has been torn down by `destroyElement`. */
   isDestroyed?: boolean;
+  /** Gives the element which takes the place of this one in a `DOMContainer`: always the same. */
+  toDom?: () => Element;
 }
 
 type FlowResult = {
@@ -171,6 +173,9 @@ const routeDomComponent = (parent: Element, child: Element): Element => {
   if (DOM_ALLOWED_TAGS.has(child.tag)) {
     return child;
   }
+  if (child.toDom) {
+    return child.toDom();
+  }
   const routedTag = DOM_ROUTING_MAP[child.tag];
   if (routedTag) {
     cleanupElementForRouting(child);
@@ -179,7 +184,7 @@ const routeDomComponent = (parent: Element, child: Element): Element => {
   }
   if (DOM_UNSUPPORTED_TAGS.has(child.tag)) {
     throw new Error(
-      `Component ${child.tag} is not implemented for DOMContainer context yet. Only Sprite is supported.`
+      `Component ${child.tag} is not implemented for DOMContainer context yet. Only Sprite and <svg> are supported.`
     );
   }
   return child;
