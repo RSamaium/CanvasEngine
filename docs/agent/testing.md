@@ -49,6 +49,7 @@ The test must run in the `node` environment: the game is in the browser, not in 
 | Method | Description |
 | --- | --- |
 | `step(frames = 1)` | Plays frames, 60 per second |
+| `stepUntil(condition, { frames = 600 })` | Plays until a [condition](/agent/mcp#wait-for-a-moment) is met, such as `"#enemy gone"`. Fails when it is not met in this number of frames |
 | `press(key, { frames = 3 })` | Holds a key, then releases it |
 | `keyDown(key)`, `keyUp(key)` | Holds a key during other actions |
 | `click(target, { frames = 3 })`, `hover(target)` | Uses the pointer on a [selector](/agent/#find-elements), or a point such as `{ x: 10, y: 20 }` |
@@ -61,6 +62,16 @@ The test must run in the `node` environment: the game is in the browser, not in 
 | `setProps(props)` | Changes the props given to `run` |
 | `errors()` | The errors of the page |
 | `screenshot(selector)` | A PNG, as a `Uint8Array` |
+| `film({ frames = 60, shots = 6, selector })` | Plays, and returns [several views in one PNG](/agent/mcp#see-a-movement), as a `Uint8Array` |
 | `close()` | Closes the browser |
+
+Prefer `stepUntil` to a number of frames chosen by hand: the test still passes when the game becomes a little faster or slower.
+
+```ts
+await game.click("#play")
+await game.stepUntil("#enemy exists")
+await game.press("space")
+await game.stepUntil("#enemy gone", { frames: 120 })
+```
 
 An element has `x`, `y`, `rotation`, `scale`, `alpha`, `text`, `visible`, `onScreen`, `interactive`, `box` (the rectangle covered on the canvas), `props`, `parent` and `children`.

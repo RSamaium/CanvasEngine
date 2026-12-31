@@ -11,7 +11,7 @@ export interface AgentTool {
   /**
    * Runs the tool.
    *
-   * @returns Plain JSON. `screenshot` returns `{ image }`, a PNG data URL.
+   * @returns Plain JSON. `screenshot` and `film` return an `image`, a PNG data URL.
    * @throws An error whose message tells the agent how to fix its call.
    */
   execute(driver: Driver, args?: any): Promise<any>;
@@ -43,7 +43,7 @@ function defineTool(tool: AgentTool): AgentTool {
   };
 }
 
-const withProblems = (driver: Driver, result: ActionResult) => {
+const withProblems = <T extends ActionResult>(driver: Driver, result: T) => {
   const problems = driver.problems();
   return problems.length ? { ...result, problems } : result;
 };
@@ -116,10 +116,31 @@ export const tools = {
   step: defineTool({
     name: "step",
     description:
-      "Move the time of the game by a number of frames (60 = 1 second), as fast as possible, then stop it. Timers, animations and Date follow. Returns what changed in the scene. The game does not move between two calls. A slow game may play fewer frames: framesLeft then tells how many to ask again.",
-    inputSchema: object({ frames: { type: "integer", minimum: 1, maximum: 36000, description: "Default 1" } }),
+      "Move the time of the game by a number of frames (60 = 1 second), as fast as possible, then stop it. Timers, animations and Date follow. With until, stop as soon as something happens: reached tells if it did, and played after how many frames. Returns what changed in the scene, with the min and the max of a value that went further than its start and its end. The game does not move between two calls. A slow game may play fewer frames: framesLeft then tells how many to ask again.",
+    inputSchema: object({
+      frames: { type: "integer", minimum: 1, maximum: 36000, description: "Default 1. With until: the most frames to play, default 600." },
+      until: {
+        type: "string",
+        description: 'One condition: "state.score > 3", "#hero.x >= 400", "#hero.visible == false", "#score.text == Game over", "#boss exists", "#boss gone", "state.lives changes". Operators: > >= < <= == !=. Properties: x, y, width, height, rotation, alpha, scale.x, scale.y, text, visible, onScreen.',
+      },
+    }),
     readOnly: false,
-    execute: async (driver, { frames = 1 }) => withProblems(driver, await driver.step(frames)),
+    execute: async (driver, { frames, until }) => withProblems(driver, until === undefined
+      ? await driver.step(frames ?? 1)
+      : await driver.stepUntil(until, frames === undefined ? {} : { frames })),
+  }),
+
+  film: defineTool({
+    name: "film",
+    description:
+      "Play frames and see them: several views of the scene, at equal intervals, in one image. For what the other tools cannot tell: an animation, a color, particles, a shader. With a selector, follow one element, enlarged when it is small. To film an action, start it with act before (key_down, or a short press).",
+    inputSchema: object({
+      frames: { type: "integer", minimum: 1, maximum: 3600, description: "How long the film lasts. 60 = 1 second. Default 60." },
+      shots: { type: "integer", minimum: 2, maximum: 12, description: "Number of views, the first before any frame and the last at the end. Default 6." },
+      selector,
+    }),
+    readOnly: false,
+    execute: async (driver, args) => withProblems(driver, await driver.film(args)),
   }),
 
   state: defineTool({

@@ -1,3 +1,5 @@
+import { trackLoading } from "./devtools";
+
 /**
  * A library downloaded the first time a component needs it.
  * `current` is there once it is loaded: a component then uses it at once, without waiting for a promise.
@@ -15,7 +17,7 @@ export function library<T>(load: () => Promise<T>): Library<T> {
       return current;
     },
     load() {
-      loading ??= load().then(
+      loading ??= trackLoading(load()).then(
         (loaded) => (current = loaded),
         (error) => {
           // The network may be back at the next call

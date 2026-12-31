@@ -9,6 +9,11 @@ export default defineConfig({
   plugins: [canvasengine(), {
     name: "slow-answer",
     configureServer(server) {
+      // The library which places the elements comes late, as with a slow network
+      server.middlewares.use((request, _response, next) => {
+        if (request.url?.includes("/layoutLibrary")) setTimeout(next, 300);
+        else next();
+      });
       server.middlewares.use("/slow", (request, response) => {
         const wait = Number(new URL(request.url!, "http://localhost").searchParams.get("ms"));
         setTimeout(() => response.end(), wait);

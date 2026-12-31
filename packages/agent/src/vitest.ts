@@ -1,7 +1,7 @@
-import type { ActionResult, LogEntry, NodeDetails, PressOptions, Target } from "./driver";
+import type { ActionResult, FilmOptions, FilmResult, LogEntry, NodeDetails, PressOptions, Target } from "./driver";
 import { AgentSession, type RunOptions, type SessionOptions } from "./node/session";
 
-export type { ActionResult, LogEntry, NodeDetails, PressOptions, Target } from "./driver";
+export type { ActionResult, FilmOptions, LogEntry, NodeDetails, PressOptions, Target } from "./driver";
 
 export interface GameOptions extends SessionOptions, Omit<RunOptions, "component"> {}
 
@@ -14,8 +14,8 @@ export class Game {
   }
 
   /** A test needs all its frames: with fewer, its result would depend on the speed of the computer. */
-  private async play(tool: "act" | "step", args: Record<string, any>): Promise<ActionResult> {
-    const result: ActionResult = await this.session.call(tool, args);
+  private async play<T extends ActionResult>(tool: "act" | "step" | "film", args: Record<string, any>): Promise<T> {
+    const result: T = await this.session.call(tool, args);
     if (result.framesLeft) throw new Error(`${result.warning} Play fewer frames at once, or give a longer timeout to run.`);
     return result;
   }
@@ -23,6 +23,29 @@ export class Game {
   /** Plays this number of frames, 60 per second. */
   step(frames = 1): Promise<ActionResult> {
     return this.play("step", { frames });
+  }
+
+  /**
+   * Plays until a condition is met.
+   *
+   * @throws When the game does not reach it in this number of frames, 600 by default.
+   *
+   * @example
+   * ```ts
+   * await game.click("#play")
+   * const { played } = await game.stepUntil("#enemy gone", { frames: 300 })
+   * ```
+   */
+  async stepUntil(condition: string, { frames = 600 }: PressOptions = {}): Promise<ActionResult> {
+    const result = await this.play("step", { until: condition, frames });
+    if (!result.reached) throw new Error(`${result.warning} ${result.played} frames were played.`);
+    return result;
+  }
+
+  /** PNG with several views of the game while it plays, to look at a movement. */
+  async film({ frames, shots, selector }: FilmOptions = {}): Promise<Uint8Array> {
+    const { image } = await this.play<FilmResult>("film", { frames, shots, selector });
+    return Buffer.from(image.slice(image.indexOf(",") + 1), "base64");
   }
 
   /** Holds a key, 3 frames by default, then releases it. */

@@ -14,6 +14,22 @@ describe("libraries loaded when needed", () => {
     expect(use).toHaveBeenCalledWith("ready");
   });
 
+  test("tells the tools what is being downloaded", async () => {
+    const registry = () => (globalThis as any)[Symbol.for("canvasengine.canvases")];
+    let arrive = (_: string) => {};
+    const source = library(() => new Promise<string>((resolve) => (arrive = resolve)));
+    const failing = library(() => Promise.reject(new Error("offline")));
+    const before = registry()?.loading ?? 0;
+    const loaded = source.load();
+    const failed = failing.load();
+    expect(registry().loading).toBe(before + 2);
+    await expect(failed).rejects.toThrow("offline");
+    expect(registry().loading).toBe(before + 1);
+    arrive("ready");
+    await loaded;
+    expect(registry().loading).toBe(before);
+  });
+
   test("a component destroyed while it loads gets nothing", async () => {
     const source = library(async () => "ready");
     const use = vi.fn();
