@@ -328,15 +328,8 @@ export default defineConfig({
         link: "/get_started/installation",
       },
     ],
-    sidebar: {
-      "/": guideMenu,
-      "/get_started/": guideMenu,
-      "/components/": guideMenu,
-      "/directives/": guideMenu,
-      "/presets/": guideMenu,
-      "/api/": guideMenu,
-      "/agent/": guideMenu,
-    },
+    // One menu for all the pages: `llms.txt` repeats its whole list for each path given here
+    sidebar: guideMenu,
   },
   vite: {
     plugins: [llmstxt()]
