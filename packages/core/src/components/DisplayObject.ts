@@ -18,6 +18,7 @@ import { signal, type WritableSignal } from "@signe/reactive";
 import { BlurFilter, ObservablePoint, ViewContainer, type Point, type Rectangle } from "pixi.js";
 import * as FILTERS from "pixi-filters";
 import { isPercent, toNumeric } from "../utils/functions";
+import { isMainButton } from "../utils/pointer";
 import { BehaviorSubject, filter, Subject } from "rxjs";
 import {
   hasLayoutContainerProps,
@@ -427,9 +428,12 @@ export function DisplayObject(extendClass): any {
           if (this.#element && isElementFrozen(this.#element)) {
             return;
           }
+          // PixiJS sends `pointertap` for each button of the mouse
+          if (event === 'click' && !isMainButton(args[0])) return;
           return this.#eventHandlers.get(event)?.(...args);
         };
 
+        // Unlike the `click` of PixiJS, `pointertap` is also sent for a finger
         const eventName = event === 'click' ? 'pointertap' : event;
         this.on(eventName, handler);
         this.#registeredEvents.set(eventName, handler);

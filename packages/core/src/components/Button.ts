@@ -9,6 +9,7 @@ import { Text } from "./Text";
 import { ControlsDirective } from "../directives/Controls";
 import { JoystickControls } from "../directives/JoystickControls";
 import { Element } from "../engine/reactive";
+import { isMainButton } from "../utils/pointer";
 
 /**
  * Button states for visual feedback
@@ -280,7 +281,7 @@ export function Button(props: ButtonProps) {
       props.hoverLeave?.(event);
     },
     pointerdown: async (event: FederatedPointerEvent) => {
-      if (!disabled()) {
+      if (!disabled() && isMainButton(event)) {
         isPressed.set(true);
         props.pressDown?.(event);
 
@@ -293,6 +294,7 @@ export function Button(props: ButtonProps) {
         }
       }
     },
+    // Whatever the button: when several are held, the browser only tells the last one lifted
     pointerup: async (event: FederatedPointerEvent) => {
       if (!disabled() && isPressed()) {
         isPressed.set(false);
@@ -304,7 +306,7 @@ export function Button(props: ButtonProps) {
     pointerupoutside: endControl,
     pointercancel: endControl,
     pointertap: async (event: FederatedPointerEvent) => {
-      if (!disabled()) {
+      if (!disabled() && isMainButton(event)) {
         // The control was already pressed and released with the pointer: again here, one touch would count twice
         props.click?.(event);
       }
