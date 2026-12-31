@@ -5,6 +5,7 @@ import {
   Element,
   isElement,
   registerComponent,
+  toDomElement,
 } from "../engine/reactive";
 import { ComponentInstance, DisplayObject } from "./DisplayObject";
 import { ComponentFunction, h } from "../engine/signal";
@@ -113,9 +114,6 @@ export class CanvasDOMContainer extends DisplayObject(PixiDOMContainer) {
   disableLayout = true;
   private canvasSizeEffect: any = null;
   private domRoot: CanvasDOMElement | null = null;
-  private static readonly DOM_ROUTING_MAP: Record<string, string> = {
-    Sprite: "DOMSprite",
-  };
   private static readonly DOM_ALLOWED_TAGS = new Set([
     "DOMContainer",
     "DOMElement",
@@ -250,19 +248,9 @@ export class CanvasDOMContainer extends DisplayObject(PixiDOMContainer) {
       return children.map((child) => this.routeDomChildren(child));
     }
     if (isElement(children)) {
-      if (CanvasDOMContainer.DOM_ALLOWED_TAGS.has(children.tag)) {
-        return children;
-      }
-      if (children.toDom) {
-        return children.toDom();
-      }
-      const routedTag = CanvasDOMContainer.DOM_ROUTING_MAP[children.tag];
-      if (routedTag) {
-        children.propSubscriptions?.forEach((sub) => sub.unsubscribe());
-        children.effectSubscriptions?.forEach((sub) => sub.unsubscribe());
-        children.effectUnmounts?.forEach((fn) => fn?.());
-        const routedProps = children.propObservables ?? children.props;
-        return createComponent(routedTag, routedProps);
+      const routed = toDomElement(children);
+      if (CanvasDOMContainer.DOM_ALLOWED_TAGS.has(routed.tag)) {
+        return routed;
       }
       if (CanvasDOMContainer.DOM_UNSUPPORTED_TAGS.has(children.tag)) {
         throw new Error(
