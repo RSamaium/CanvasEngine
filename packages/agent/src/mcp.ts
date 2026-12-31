@@ -2,8 +2,8 @@
  * MCP server on the standard input and output, for Claude Code, Cursor and
  * other clients.
  *
- * Options: `--root <folder>`, `--headed`, `--width <px>`, `--height <px>`,
- * `--timeout <ms>`.
+ * Options: `--root <folder>`, `--headed`, `--gpu`, `--width <px>`,
+ * `--height <px>`, `--timeout <ms>`.
  */
 import { parseArgs } from "node:util";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -14,6 +14,7 @@ const { values } = parseArgs({
   options: {
     root: { type: "string" },
     headed: { type: "boolean" },
+    gpu: { type: "boolean" },
     width: { type: "string" },
     height: { type: "string" },
     timeout: { type: "string" },
@@ -32,6 +33,7 @@ console.log = console.info = console.debug = console.error;
 const session = new AgentSession({
   root: values.root,
   headed: values.headed,
+  gpu: values.gpu,
   width: toWhole("width", "pixels", values.width),
   height: toWhole("height", "pixels", values.height),
   timeout: toWhole("timeout", "milliseconds", values.timeout),

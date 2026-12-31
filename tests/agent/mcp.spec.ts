@@ -207,6 +207,26 @@ describe.skipIf(!existsSync(dist))("the command of the MCP server", { timeout: 6
     expect(second.passed).toBe(false);
   });
 
+  // Mesa, which gives its graphics card to Chrome on Linux, can be told to do without it
+  test.skipIf(!findBrowser() || process.platform !== "linux").each([
+    ["the graphics card, when there is one", {}],
+    ["the processor, when there is no graphics card", { LIBGL_ALWAYS_SOFTWARE: "1" }],
+  ])("draws with %s", async (_, env) => {
+    await newClient().connect(new StdioClientTransport({
+      command: process.execPath, args: [dist, "--root", copyProject(), "--gpu"], env: { ...(process.env as Record<string, string>), ...env },
+    }));
+    const { ok, graphics, warning } = (await call("run")).json();
+    expect(ok).toBe(true);
+    expect(graphics).toMatch(/^WebGL: \S/);
+    const isSoftware = graphics.includes("SwiftShader");
+    if ("LIBGL_ALWAYS_SOFTWARE" in env) expect(isSoftware).toBe(true);
+    expect(warning).toEqual(isSoftware ? expect.stringContaining("No graphics card can be used here") : undefined);
+
+    expect((await call("act", { action: "press", key: "right", frames: 60 })).json().changed).toContain("state.score: 0 -> 1");
+    expect(isPng((await call("film", { frames: 10, shots: 2 })).image)).toBe(true);
+    expect((await call("export_test", { name: "a game", expect: ["state.score == 1"] })).scene).toContain('run("/", { gpu: true })');
+  });
+
   test.skipIf(!findBrowser())("plays a game, and leaves nothing behind", async () => {
     const project = copyProject();
     const caches = () => readdirSync(path.join(project, "node_modules/.vite-canvasengine-agent"));
@@ -229,6 +249,7 @@ describe.skipIf(!existsSync(dist))("the command of the MCP server", { timeout: 6
 
     const started = await call("run");
     expect(started.json()).toMatchObject({ ok: true, url: "/", canvas: "1000x720" });
+    expect(started.json()).not.toHaveProperty("graphics");
     expect(started.scene).toContain("#hero");
 
     expect((await call("act", { action: "key_down", key: "right" })).isError).toBe(false);

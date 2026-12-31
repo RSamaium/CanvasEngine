@@ -130,6 +130,19 @@ export class Driver {
     return this.registry.canvases.size > 0;
   }
 
+  /** What draws the game: WebGL or WebGPU, and the name of the graphics card, or of the program that replaces it. */
+  get graphics(): string {
+    const { gl, gpu } = this.app.renderer;
+    if (gpu) {
+      // Not in Chrome before 127
+      const { vendor, architecture, description } = gpu.adapter.info ?? {};
+      return `WebGPU: ${[vendor, architecture, description].filter(Boolean).join(" ")}`;
+    }
+    if (!gl) return "Canvas 2D";
+    const names = gl.getExtension("WEBGL_debug_renderer_info");
+    return `WebGL: ${gl.getParameter(names ? names.UNMASKED_RENDERER_WEBGL : gl.RENDERER)}`;
+  }
+
   get paused(): boolean {
     return this.clock.paused;
   }

@@ -58,9 +58,22 @@ export function findBrowser(): string | null {
 export interface BrowserOptions {
   /** Shows the window. Default: false. */
   headed?: boolean;
+  /** Draws with the graphics card, when there is one. Default: only with a window. */
+  gpu?: boolean;
   width: number;
   height: number;
 }
+
+/** Drawn by the processor, a game has the same pixels on every computer, and needs no graphics card. */
+const SOFTWARE = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"];
+const HARDWARE = [
+  // Without a window, Chrome draws nothing at all unless it is asked to
+  "--enable-gpu",
+  // Used only when there is no graphics card
+  "--enable-unsafe-swiftshader",
+  // On Linux, WebGPU needs it
+  ...(process.platform === "linux" ? ["--enable-features=Vulkan"] : []),
+];
 
 /** A browser of its own, with an empty profile, driven through a pipe: no port is opened. */
 export class Browser {
@@ -72,12 +85,13 @@ export class Browser {
   private process: ChildProcess;
   closed = false;
 
-  private constructor(executable: string, { headed, width, height }: BrowserOptions) {
+  private constructor(executable: string, { headed, gpu, width, height }: BrowserOptions) {
     this.profile = mkdtempSync(path.join(tmpdir(), "canvasengine-agent-"));
     // Chromium cannot create its sandbox as root, nor in most CI containers
     const noSandbox = process.env.CI || process.getuid?.() === 0;
     this.process = spawn(executable, [
-      ...(headed ? [] : ["--headless=new", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"]),
+      ...(headed ? [] : ["--headless=new"]),
+      ...(gpu ? HARDWARE : headed ? [] : SOFTWARE),
       ...(noSandbox ? ["--no-sandbox"] : []),
       "--remote-debugging-pipe",
       `--user-data-dir=${this.profile}`,
