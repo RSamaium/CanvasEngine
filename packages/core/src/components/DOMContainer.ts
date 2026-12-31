@@ -5,8 +5,8 @@ import {
   Element,
   isElement,
   registerComponent,
-  toDomElement,
 } from "../engine/reactive";
+import { toDomElement } from "../engine/domReplacement";
 import { ComponentInstance, DisplayObject } from "./DisplayObject";
 import { ComponentFunction, h } from "../engine/signal";
 import { DisplayObjectProps } from "./types/DisplayObject";
