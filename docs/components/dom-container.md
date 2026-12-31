@@ -43,6 +43,33 @@ All the SVG tags work (`rect`, `circle`, `ellipse`, `path`, `text`, `image`, `g`
 - The markup is added to the page: do not give the `content` prop a text written by a user.
 :::
 
+## Conditions, Loops and Components in HTML
+
+`@if`, `@for` and your own components, asynchronous ones included, work at any depth in the HTML. What they give stays at its place among the other tags:
+
+```html
+<script>
+import { signal } from 'canvasengine'
+
+const isOpen = signal(true)
+const items = signal(['Sword', 'Shield'])
+</script>
+
+<DOMContainer>
+  <div>
+    <button click={() => isOpen.update((open) => !open)}>Bag</button>
+    @if (isOpen) {
+      <ul>
+        @for (item of items) {
+          <li>{item}</li>
+        }
+      </ul>
+    }
+    <p>Always after the list</p>
+  </div>
+</DOMContainer>
+```
+
 ## Form Elements with Reactive Signals
 
 For form elements (`input`, `textarea`, `select`), the component supports reactive two-way data binding using signals:

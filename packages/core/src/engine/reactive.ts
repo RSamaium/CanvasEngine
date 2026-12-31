@@ -9,7 +9,6 @@ import {
   from,
   map,
   of,
-  share,
   shareReplay,
   switchMap,
   debounceTime,
@@ -21,6 +20,7 @@ import {
 } from "rxjs";
 import { ComponentInstance } from "../components/DisplayObject";
 import { Directive, applyDirective } from "./directive";
+import { toDomElement } from "./domReplacement";
 import { isObject, isPromise, set } from "./utils";
 import { toNumeric } from "../utils/functions";
 
@@ -99,11 +99,6 @@ export const isPrimitive = (value) => {
   );
 };
 
-const DOM_ROUTING_MAP: Record<string, string> = {
-  Sprite: "DOMSprite",
-};
-
-const DOM_ALLOWED_TAGS = new Set(["DOMContainer", "DOMElement", "DOMSprite"]);
 const DOM_UNSUPPORTED_TAGS = new Set([
   "Canvas",
   "Container",
@@ -160,34 +155,17 @@ const hasDomAncestor = (element: Element | null): boolean => {
   return false;
 };
 
-const cleanupElementForRouting = (element: Element) => {
-  element.propSubscriptions?.forEach((sub) => sub.unsubscribe());
-  element.effectSubscriptions?.forEach((sub) => sub.unsubscribe());
-  element.effectUnmounts?.forEach((fn) => fn?.());
-};
-
 const routeDomComponent = (parent: Element, child: Element): Element => {
   if (!hasDomAncestor(parent)) {
     return child;
   }
-  if (DOM_ALLOWED_TAGS.has(child.tag)) {
-    return child;
-  }
-  if (child.toDom) {
-    return child.toDom();
-  }
-  const routedTag = DOM_ROUTING_MAP[child.tag];
-  if (routedTag) {
-    cleanupElementForRouting(child);
-    const routedProps = child.propObservables ?? child.props;
-    return createComponent(routedTag, routedProps);
-  }
-  if (DOM_UNSUPPORTED_TAGS.has(child.tag)) {
+  const routed = toDomElement(child);
+  if (DOM_UNSUPPORTED_TAGS.has(routed.tag)) {
     throw new Error(
       `Component ${child.tag} is not implemented for DOMContainer context yet. Only Sprite and <svg> are supported.`
     );
   }
-  return child;
+  return routed;
 };
 
 export function registerComponent(name, component) {
@@ -1962,7 +1940,8 @@ export function cond(
     ...elseIfConditions,
   ];
 
-  // All conditions are now signals, so we always use the reactive path
+  // All conditions are now signals, so we always use the reactive path.
+  // The last content is given again to who comes next: an HTML element listens to its children before the engine mounts them.
   return new Observable<{ elements: Element[], type?: "init" | "remove" }>(subscriber => {
     const subscriptions: Subscription[] = [];
 
@@ -2053,5 +2032,5 @@ export function cond(
         destroyElement(currentElement);
       }
     };
-  }).pipe(share());
+  }).pipe(shareReplay({ bufferSize: 1, refCount: true }));
 }
