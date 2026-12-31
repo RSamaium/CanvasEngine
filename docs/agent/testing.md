@@ -46,6 +46,7 @@ An agent can write such a test from a game it has just played, with the [`export
 | `seed` | `number` | `1` | Seed of `Math.random()` |
 | `root` | `string` | The current folder | Folder of the project |
 | `headed` | `boolean` | `false` | Shows the browser |
+| `gpu` | `boolean` | `false` | Draws with the [graphics card](/agent/mcp#use-the-graphics-card), when there is one |
 | `width`, `height` | `number` | `1280`, `720` | Size of the page |
 | `timeout` | `number` | `60000` | Longest time of a call, in milliseconds. After it, the game is considered stuck. A call also fails, without closing the game, when its frames take more than three quarters of this time |
 

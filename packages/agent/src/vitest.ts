@@ -202,8 +202,8 @@ const towards = (to: Target) => (typeof to === "string" ? { to } : { toX: to.x, 
  * })
  * ```
  */
-export async function run(target = "/", { root, headed, width, height, timeout, ...options }: GameOptions = {}): Promise<Game> {
-  const session = new AgentSession({ root, headed, width, height, timeout });
+export async function run(target = "/", { root, headed, gpu, width, height, timeout, ...options }: GameOptions = {}): Promise<Game> {
+  const session = new AgentSession({ root, headed, gpu, width, height, timeout });
   try {
     const result = await session.run(target.endsWith(".ce") ? { ...options, component: target } : { ...options, page: target });
     if (!result.ok) {

@@ -14,6 +14,11 @@ export interface SessionOptions {
   root?: string;
   /** Shows the browser window. Default: false. */
   headed?: boolean;
+  /**
+   * Draws with the graphics card of the computer, for heavy shaders or WebGPU. The pixels then depend on the
+   * computer. Without a graphics card, the processor draws as usual. Default: false.
+   */
+  gpu?: boolean;
   /** Size of the page. Default: 1280 x 720. */
   width?: number;
   height?: number;
@@ -33,6 +38,9 @@ export interface RunOptions {
   /** Makes `Math.random()` always give the same numbers. Default: 1. */
   seed?: number;
 }
+
+/** The names of the programs that replace a graphics card, in Chrome, Mesa and Windows. */
+const isSoftware = (graphics?: string) => /swiftshader|llvmpipe|softpipe|basic render/i.test(graphics ?? "");
 
 /**
  * Starts the project on a dev server of its own, opens it in a browser of its
@@ -104,11 +112,14 @@ export class AgentSession {
 
       this.running = started.ok;
       this.played = { run: options, steps: [] };
+      const graphics = this.options.gpu && started.ok ? await this.inGame("driver.graphics") : undefined;
       return {
         ok: started.ok && !this.serverErrors.length,
         url: target.pathname + target.search,
         ...(started.problem ? { problem: started.problem } : {}),
         ...(this.serverErrors.length ? { compileErrors: this.serverErrors } : {}),
+        ...(graphics ? { graphics } : {}),
+        ...(isSoftware(graphics) ? { warning: "No graphics card can be used here: the processor draws the game, as without the gpu option." } : {}),
         ...scene,
       };
     }
@@ -142,8 +153,8 @@ export class AgentSession {
     }
     const { logs } = await this.inGame(`call("logs", { level: "error" })`);
     if (logs.length) failures.push(`The test fails for now: the game has errors, such as "${logs[0].message.split("\n")[0]}".`);
-    const { width, height } = this.options;
-    const { code, notes } = writeTest(this.played!, { name, expect, width, height });
+    const { width, height, gpu } = this.options;
+    const { code, notes } = writeTest(this.played!, { name, expect, width, height, gpu });
     // Vitest usually starts where the agent does
     if (this.root !== process.cwd()) notes.push(`The test starts the game of the folder where Vitest runs: run it in ${this.root}, or give root to run.`);
     return { code, notes: [...failures, ...notes] };
@@ -220,8 +231,8 @@ export class AgentSession {
 
   private async startBrowser(): Promise<Browser> {
     if (this.browser && !this.browser.closed) return this.browser;
-    const { headed, width = 1280, height = 720 } = this.options;
-    return (this.browser = await Browser.launch({ headed, width, height }));
+    const { headed, gpu, width = 1280, height = 720 } = this.options;
+    return (this.browser = await Browser.launch({ headed, gpu, width, height }));
   }
 
   private startServer(): Promise<ViteDevServer> {

@@ -46,6 +46,7 @@ Add them to `args`.
 | --- | --- | --- |
 | `--root <folder>` | The current folder | Folder of the project, with its Vite configuration |
 | `--headed` | Off | Shows the browser, to watch the agent play |
+| `--gpu` | Off | Draws with the [graphics card](#use-the-graphics-card), for heavy shaders or WebGPU |
 | `--width <px>` | `1280` | Width of the page |
 | `--height <px>` | `720` | Height of the page |
 | `--timeout <ms>` | `60000` | Longest time of a call, see [Slow Games](#slow-games) |
@@ -213,7 +214,31 @@ A call takes at most three quarters of `--timeout`. When the game is too slow to
 }
 ```
 
+When the game is slow because of its shaders, [use the graphics card](#use-the-graphics-card).
+
 A game that does not answer at all before `--timeout` is stuck, most often in an infinite loop. It is closed: call `run` again.
+
+## Use the Graphics Card
+
+By default, the processor draws the game. It has the same result on every computer, with or without a graphics card, but a heavy shader is slow. With `--gpu`, the graphics card draws:
+
+```json
+"args": ["node_modules/@canvasengine/agent/dist/mcp.js", "--gpu"]
+```
+
+Use it for full-screen effects, such as the [weather](/presets/weather) or the [fog of war](/presets/fog-of-war), and for a game that starts with `preference: 'webgpu'`. Without it, such a game uses WebGL.
+
+`run` then tells what draws the game:
+
+```json
+{ "ok": true, "url": "/", "graphics": "WebGL: ANGLE (Intel, Mesa Intel(R) UHD Graphics, OpenGL 4.6)" }
+```
+
+When no graphics card can be used, as on most servers of continuous integration, the processor draws as usual, and `warning` tells it.
+
+::: warning
+The colors of a pixel can change a little from one graphics card to another. Keep the default to compare images.
+:::
 
 ## Show One Component
 

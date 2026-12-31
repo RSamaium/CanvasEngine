@@ -21,6 +21,7 @@ export interface TestOptions {
   /** Size of the page, when it is not the default one. */
   width?: number;
   height?: number;
+  gpu?: boolean;
 }
 
 type Call = [method: string, ...args: unknown[]];
@@ -54,7 +55,7 @@ const ACTIONS: Record<ActionName, (args: any) => Call> = {
  *
  * @returns The code, and what its reader has to know.
  */
-export function writeTest({ run, steps }: PlayedGame, { name, expect, width, height }: TestOptions): { code: string; notes: string[] } {
+export function writeTest({ run, steps }: PlayedGame, { name, expect, width, height, gpu }: TestOptions): { code: string; notes: string[] } {
   const notes = new Set<string>();
   const calls: Call[] = [];
   /** Two waits in a row are one, as the agent only looked at the game between them. */
@@ -92,7 +93,7 @@ export function writeTest({ run, steps }: PlayedGame, { name, expect, width, hei
 
   const { component, page = "/", ...options } = run;
   const lines = [
-    `game = await ${writeCall(["run", component ?? page, { ...options, width, height }])}`,
+    `game = await ${writeCall(["run", component ?? page, { ...options, width, height, gpu }])}`,
     ...calls.map((call) => `await game.${writeCall(call)}`),
     "",
     ...expect.map((condition) => `await game.${writeCall(["expect", condition])}`),

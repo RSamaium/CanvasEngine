@@ -40,6 +40,7 @@ test("the hero's jump", async () => {
     const first = (run: any, size = {}) => writeTest({ run, steps: [] }, { name: "a", expect: [], ...size }).code.match(/game = await (.+)/)![1];
     expect(first({})).toBe('run("/")');
     expect(first({ page: "/?level=2", touch: true })).toBe('run("/?level=2", { touch: true })');
+    expect(first({}, { gpu: true })).toBe('run("/", { gpu: true })');
     expect(first({ component: "src/a.ce", props: {} }, { height: 500 })).toBe('run("src/a.ce", { props: {}, height: 500 })');
   });
 
