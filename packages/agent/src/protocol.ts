@@ -12,6 +12,8 @@ export interface BootOptions {
   seed?: number;
   /** See `DriverOptions`. */
   maxDuration?: number;
+  /** See `DriverOptions`. */
+  hidden?: boolean;
   webmcp?: boolean;
 }
 
