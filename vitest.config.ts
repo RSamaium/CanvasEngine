@@ -6,7 +6,8 @@ export default defineConfig(async () => {
         resolve: {
             alias: {
                 'canvasengine': path.resolve(__dirname, 'packages/core/src'),
-                'pixi-viewport': path.resolve(__dirname, 'packages/core/node_modules/pixi-viewport')
+                'pixi-viewport': path.resolve(__dirname, 'packages/core/node_modules/pixi-viewport'),
+                '@modelcontextprotocol/sdk': path.resolve(__dirname, 'packages/agent/node_modules/@modelcontextprotocol/sdk/dist/esm')
             }
         },
         test: {

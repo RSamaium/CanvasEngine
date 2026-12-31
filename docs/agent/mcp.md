@@ -32,6 +32,12 @@ After each change of a `.ce` file, verify it with the `canvasengine` tools:
 3. Play what you changed with `act` and `step`, and read the result.
 ```
 
+Or install the CanvasEngine skill, which says it too, with the syntax of the components:
+
+```bash
+npx skills add https://github.com/RSamaium/CanvasEngine
+```
+
 ### Options
 
 Add them to `args`.
