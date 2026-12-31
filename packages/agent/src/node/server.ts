@@ -1,6 +1,7 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import pkg from "../../package.json";
+import { validate } from "../schema";
 import { tools, type AgentToolName } from "../tools";
 import { hostTools } from "./host-tools";
 import type { AgentSession } from "./session";
@@ -42,6 +43,9 @@ export function createMcpServer(session: AgentSession): Server {
 async function callTool(session: AgentSession, name: string, args: any) {
   try {
     if (name === "screenshot") {
+      // Taken by the browser, to have the HTML too: the tool of the page, which checks its arguments, is not called
+      const problem = validate(tools.screenshot.inputSchema, args);
+      if (problem) throw new Error(problem);
       const data = await session.screenshot(args.selector);
       return { content: [{ type: "image" as const, data, mimeType: "image/png" }] };
     }
