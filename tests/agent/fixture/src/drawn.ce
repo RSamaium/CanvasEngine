@@ -1,0 +1,77 @@
+<Canvas backgroundColor="#102030">
+  <Container filters={filters}>
+    <Rect x={0} y={0} width={400} height={300} color="#336699" />
+    <Container cacheAsTexture={true} cacheKey={step} x={20} y={20}>
+      <Container blur={2}>
+        <Rect x={0} y={0} width={size} height={40} color="orange" />
+      </Container>
+    </Container>
+  </Container>
+  <Sprite id="trail" texture={trail} x={0} y={320} />
+</Canvas>
+
+<script>
+  import { computed, mount, signal, tick } from "canvasengine";
+  import { BlurFilter, Filter, GlProgram, Graphics, RenderTexture, Texture, defaultFilterVert } from "pixi.js";
+  import { expose } from "@canvasengine/agent";
+
+  const frame = signal(0);
+  // Redrawn on some frames only: the one that is shown at the end was drawn long before
+  const step = computed(() => Math.floor(frame() / 7));
+  const size = computed(() => 40 + step() * 10);
+  const pixel = signal(null);
+  const photo = document.createElement("canvas").getContext("2d");
+
+  /** Follows its element slowly: it keeps what it drew before in a texture of its own. */
+  class Echo extends Filter {
+    constructor() {
+      super({
+        glProgram: GlProgram.from({
+          vertex: defaultFilterVert,
+          fragment: `
+            in vec2 vTextureCoord;
+            out vec4 finalColor;
+            uniform sampler2D uTexture;
+            uniform sampler2D uMemory;
+            void main() {
+              finalColor = mix(texture(uMemory, vTextureCoord), texture(uTexture, vTextureCoord), 0.1);
+            }`,
+        }),
+        resources: { uMemory: Texture.EMPTY.source },
+      });
+      this.memory = [0, 1].map(() => RenderTexture.create({ width: 512, height: 512 }));
+    }
+    apply(system, input, output, clear) {
+      const [last, next] = this.memory;
+      this.resources.uMemory = last.source;
+      system.applyFilter(this, input, next, true);
+      system.applyFilter(this, input, output, clear);
+      this.memory = [next, last];
+    }
+  }
+  const filters = [new BlurFilter({ strength: 4 }), new Echo()];
+
+  const trail = signal(null);
+  const foot = new Graphics().rect(0, 0, 6, 6).fill("white");
+  let context;
+  mount((element) => {
+    ({ context } = element.props);
+    trail.set(RenderTexture.create({ width: 400, height: 40 }));
+  });
+  tick(() => {
+    const app = context?.app();
+    if (!app) return;
+    frame.update((value) => value + 1);
+    // Footprints, never drawn again
+    foot.position.set((frame() * 9) % 400, 10 + (frame() % 3) * 8);
+    app.renderer.render({ container: foot, target: trail(), clear: false });
+    // The game takes a picture of itself
+    if (frame() === 50) {
+      app.render();
+      photo.drawImage(app.canvas, -800, -600);
+      pixel.set([...photo.getImageData(0, 0, 1, 1).data]);
+    }
+  });
+
+  expose({ frame, pixel });
+</script>

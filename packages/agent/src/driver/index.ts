@@ -3,6 +3,7 @@ import { Actor, type Aim, type Hit, type MouseButton, type Target } from "./act"
 import { describeChanges, takeSnapshot } from "./changes";
 import { Clock } from "./clock";
 import { Condition, readShared } from "./condition";
+import { Drawing } from "./drawing";
 import { resolveButton } from "./gamepad";
 import { Inspector, type NodeDetails, type Point } from "./inspect";
 import { Logs, type LogEntry } from "./logs";
@@ -59,6 +60,11 @@ export interface DriverOptions {
    * fewer frames, and the result tells how many are left. Default: no limit.
    */
   maxDuration?: number;
+  /**
+   * Nobody watches the page: the frames are played without being drawn on the screen, which is much faster with heavy
+   * shaders. `screenshot` and `film` still draw what they show. Default: false.
+   */
+  hidden?: boolean;
 }
 
 /** Where a press or a click happens, and how long it lasts. */
@@ -110,9 +116,12 @@ export class Driver {
   private deadline = Infinity;
   private framesLeft = 0;
   private watcher: Watcher | null = null;
+  private hidden: boolean;
+  private drawings = new WeakMap<object, Drawing>();
 
-  constructor({ paused = false, maxDuration = Infinity }: DriverOptions = {}) {
+  constructor({ paused = false, maxDuration = Infinity, hidden = false }: DriverOptions = {}) {
     this.maxDuration = maxDuration;
+    this.hidden = hidden;
     this.clock.install();
     this.logs.install();
     this.trackFetch();
@@ -592,7 +601,7 @@ export class Driver {
         this.framesLeft += frames - index;
         return;
       }
-      await this.clock.step();
+      await this.playFrame();
       if (patience > 0 && this.isLoading()) {
         const start = this.clock.realNow();
         await this.settle(Math.min(patience, this.deadline - start));
@@ -601,6 +610,19 @@ export class Driver {
       this.watcher?.look();
       if (isDone?.()) return;
     }
+  }
+
+  private async playFrame() {
+    const drawings = [...this.registry.canvases].map(({ app }) => {
+      if (!this.drawings.has(app)) this.drawings.set(app, new Drawing(app));
+      return this.drawings.get(app)!;
+    });
+    // The other canvases of the page are not drawn again by a screenshot
+    const last = drawings[drawings.length - 1];
+    if (last) last.isHidden = this.hidden;
+    await this.clock.step();
+    if (last) last.isHidden = false;
+    for (const drawing of drawings) await drawing.catchUp(this.clock, () => this.isLate);
   }
 
   private wait(frames: number): Promise<void> {

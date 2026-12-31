@@ -319,6 +319,44 @@ describe.skipIf(!canRun)("a game in a real browser", { timeout: 60_000 }, () => 
     expect((await game.get("#ball")).x).toBe(x + 5);
   });
 
+  // Two filters: the first one draws in a texture before the screen
+  test.each(["screen", "steps"])("a heavy drawing is not taken for an infinite loop (%s)", async (where) => {
+    await start("src/heavy.ce", { props: { where }, timeout: 8000 });
+    expect((await game.step(900)).framesLeft).toBeUndefined();
+    expect((await game.get("#hero")).x).toBeGreaterThanOrEqual(900);
+    expect((await game.screenshot()).length).toBeGreaterThan(1000);
+    expect((await game.film({ frames: 300, shots: 2 })).length).toBeGreaterThan(1000);
+  });
+
+  test("tells that a game is slow because of the textures it draws", async () => {
+    await start("src/heavy.ce", { props: { where: "texture" }, timeout: 8000 });
+    await expect(game.step(5000)).rejects.toThrow(/The game is slow: only \d+ of 5000 frames were played in 6 s/);
+    expect((await game.screenshot()).length).toBeGreaterThan(1000);
+  });
+
+  test("shows the same image as when each frame is drawn", async () => {
+    const play = async (isHidden: boolean) => {
+      await start("src/drawn.ce");
+      await (game as any).session.inGame(`driver.hidden = ${isHidden}`);
+      const before = await game.screenshot();
+      await game.step(40);
+      const after = await game.screenshot();
+      expect(Buffer.compare(before, after)).not.toBe(0);
+      return { after, film: await game.film({ frames: 6, shots: 3 }) };
+    };
+    const hidden = await play(true);
+    const drawn = await play(false);
+    expect(Buffer.compare(hidden.after, drawn.after)).toBe(0);
+    expect(Buffer.compare(hidden.film, drawn.film)).toBe(0);
+  });
+
+  test("a game can take a picture of itself", async () => {
+    await start("src/drawn.ce");
+    await game.stepUntil("state.frame == 51");
+    expect((await game.state()).pixel).toEqual([0x10, 0x20, 0x30, 255]);
+    expect(await game.errors()).toEqual([]);
+  });
+
   test("gets out of an infinite loop", async () => {
     await start("/", { timeout: 3000 });
     await expect(game.press("h")).rejects.toThrow("look for an infinite loop");
