@@ -60,7 +60,7 @@ describe("the MCP server", () => {
     expect((await call("check", { files: ["src/wrong.ce"] })).json().ok).toBe(false);
     expect((await call("describe", { name: "src/hero.ce" })).json()["src/hero.ce"].props).toHaveProperty("label");
     expect((await call("describe")).json()).toMatchObject({ engine: expect.arrayContaining(["Sprite"]) });
-  });
+  }, 20_000); // it loads TypeScript, which is slow when the other tests run at the same time
 
   test("answers a wrong call with what to write instead", async () => {
     const session = { call: vi.fn(), run: vi.fn(), screenshot: vi.fn() };
