@@ -54,7 +54,7 @@ When the tools of the `canvasengine` MCP server are available, use them after ea
 
 1. `check` the file, and fix its issues. It finds syntax errors, unknown names, missing imports, and wrong props.
 2. `run` the game, or the component alone with its props.
-3. Play what you changed with `act` (keys, clicks, drags, text) and `step`.
+3. Play what you changed with `act` (keys, mouse, text, fingers, gamepad) and `step`. For a game made for phones, call `run` with `touch`.
 4. Read the answer: `changed` tells what moved, and `errors`, `problems`, and `warning` tell what went wrong. Use `inspect` for the details of an element.
 5. Look at what numbers cannot tell, such as an animation, a color, or a shader: `film` for a movement, `screenshot` for one moment.
 

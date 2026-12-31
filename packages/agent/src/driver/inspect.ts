@@ -33,6 +33,8 @@ export interface NodeInfo {
   onScreen: boolean;
   interactive: boolean;
   text?: string;
+  /** For a `Viewport`: the point of the world at its top left, and its zoom. */
+  camera?: { x: number; y: number; zoom: number };
 }
 
 export interface NodeDetails extends NodeInfo {
@@ -152,6 +154,11 @@ export class Inspector {
     if (id) info.id = id;
     const text = this.text(node);
     if (text !== undefined) info.text = text;
+    // The world moves inside the Viewport, which stays in place
+    const { viewport } = node;
+    if (typeof viewport?.left === "number") {
+      info.camera = { x: round(viewport.left), y: round(viewport.top), zoom: round(viewport.scale.x) };
+    }
     return info;
   }
 
@@ -218,6 +225,7 @@ export class Inspector {
       const flags = [
         info.text !== undefined && JSON.stringify(info.text.slice(0, 80)),
         info.interactive && "interactive",
+        info.camera && `camera=${info.camera.x},${info.camera.y} zoom=${info.camera.zoom}`,
         info.alpha !== 1 && `alpha=${info.alpha}`,
         !info.visible && "hidden",
         info.visible && !info.onScreen && box.width > 0 && "off-screen",

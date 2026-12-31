@@ -1,0 +1,5 @@
+<Canvas backgroundColor="#102030">
+  <Viewport id="view" worldWidth={2000} worldHeight={1500} drag={{ mouseButtons: "right" }} pinch={true} clamp={{ direction: "all" }}>
+    <Rect id="tree" x={600} y={300} width={40} height={40} color="green" />
+  </Viewport>
+</Canvas>

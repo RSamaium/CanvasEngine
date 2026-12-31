@@ -131,7 +131,8 @@ export class Browser {
   }
 
   /** Opens a page. The script runs in it before any other. */
-  async open(url: string, script: string) {
+  async open(url: string, script: string, hasTouchScreen = false) {
+    await this.send("Emulation.setTouchEmulationEnabled", { enabled: hasTouchScreen, maxTouchPoints: 5 });
     if (this.scriptId) await this.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: this.scriptId });
     this.scriptId = (await this.send("Page.addScriptToEvaluateOnNewDocument", { source: script })).identifier;
     // Changing only the hash, or reopening the same page, must reload it too

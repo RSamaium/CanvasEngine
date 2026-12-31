@@ -61,7 +61,7 @@ The plugin works only on the dev server. It adds nothing to a build.
 | `text=Play` | The elements whose text contains "play". In the HTML of a [`DOMContainer`](/components/dom-container), a click goes to the button that shows it |
 | `e12` | The name given by the agent in the scene |
 | `Sprite[0]` | The first match |
-| `css=button` | An HTML element. Only to click, hover, drag, scroll or type |
+| `css=button` | An HTML element. Only to click, hover, drag, scroll, type or touch |
 
 ::: tip
 Give an `id` to the elements that matter: `<Sprite id="hero" />`. A component does not receive the `id` for you, so write it on an element of its template.

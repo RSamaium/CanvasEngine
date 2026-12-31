@@ -58,6 +58,9 @@ export function describeChanges(before: Snapshot, after: Snapshot, seen?: Pick<W
     compare("scale.y", previous.scale.y, info.scale.y);
     compare("width", previous.box.width, info.box.width);
     compare("height", previous.box.height, info.box.height);
+    if (info.camera) {
+      for (const key of ["x", "y", "zoom"] as const) compare(`camera.${key}`, previous.camera?.[key], info.camera[key]);
+    }
     if (parts.length) changes.push({ rank: isNamed(info) ? Rank.Named : Rank.Other, line: `${label}: ${parts.join(", ")}` });
   }
   for (const [ref, { label, info }] of before.nodes) {

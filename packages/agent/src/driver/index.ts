@@ -1,8 +1,9 @@
 import { enableExpose } from "../expose";
-import { Actor, type Aim, type Hit, type Target } from "./act";
+import { Actor, type Aim, type Hit, type MouseButton, type Target } from "./act";
 import { describeChanges, takeSnapshot } from "./changes";
 import { Clock } from "./clock";
 import { Condition, readShared } from "./condition";
+import { resolveButton } from "./gamepad";
 import { Inspector, type NodeDetails, type Point } from "./inspect";
 import { Logs, type LogEntry } from "./logs";
 import { htmlOf, isDisabled } from "./page";
@@ -10,7 +11,7 @@ import { captureCanvas, composeSheet, copyCanvas, type Shot } from "./screenshot
 import { toPlain } from "./values";
 import { Watcher } from "./watch";
 
-export type { Target } from "./act";
+export type { MouseButton, Target } from "./act";
 export type { Box, NodeDetails, NodeInfo, Point } from "./inspect";
 export type { LogEntry } from "./logs";
 
@@ -63,6 +64,23 @@ export interface DriverOptions {
 /** Where a press or a click happens, and how long it lasts. */
 export interface PressOptions {
   /** Frames the key or the button stays down. Default: 3. */
+  frames?: number;
+}
+
+export interface ClickOptions extends PressOptions {
+  /** Default: `"left"`. */
+  button?: MouseButton;
+}
+
+export interface TouchOptions {
+  /** Number of the finger, to use several at once. Default: 1. */
+  finger?: number;
+}
+
+export interface StickOptions {
+  /** Default: `"left"`. */
+  side?: "left" | "right";
+  /** How long the stick is pushed. Default: until another call moves it. */
   frames?: number;
 }
 
@@ -242,14 +260,41 @@ export class Driver {
     return { image, label: visible ? label : `${label} hidden` };
   }
 
-  /** Holds a key for some frames, then releases it. */
-  press(key: string, { frames = 3 }: PressOptions = {}): Promise<ActionResult> {
-    return this.observe(async () => {
+  /** Holds a key, or a button of the gamepad such as `gamepad_a`, for some frames, then releases it. */
+  async press(key: string, { frames = 3 }: PressOptions = {}): Promise<ActionResult> {
+    const result = await this.observe(async () => {
       this.actor.key(key, "keydown");
       await this.wait(frames);
       this.actor.key(key, "keyup");
       await this.wait(1);
     });
+    return resolveButton(key) === null ? result : this.withGamepadWarning(result);
+  }
+
+  /**
+   * Pushes a stick of the gamepad.
+   *
+   * @param position - From -1 to 1 on each axis, `y` to the bottom. `{ x: 0, y: 0 }` releases the stick.
+   *
+   * @example
+   * ```ts
+   * await driver.stick({ x: 1, y: 0 }, { frames: 30 })
+   * ```
+   */
+  async stick({ x, y }: Point, { side = "left", frames }: StickOptions = {}): Promise<ActionResult> {
+    return this.withGamepadWarning(await this.observe(async () => {
+      const { gamepad } = this.actor;
+      gamepad.setStick(side, { x, y });
+      await this.wait(frames ?? 1);
+      if (frames === undefined) return;
+      gamepad.setStick(side, { x: 0, y: 0 });
+      await this.wait(1);
+    }));
+  }
+
+  private withGamepadWarning(result: ActionResult): ActionResult {
+    const warning = joinTexts(this.actor.gamepad.explain(), result.warning);
+    return warning ? { ...result, warning } : result;
   }
 
   /** Holds a key until `keyUp`, to combine it with other actions. */
@@ -269,11 +314,81 @@ export class Driver {
     });
   }
 
-  click(target: Target, { frames = 3 }: PressOptions = {}): Promise<ActionResult> {
+  click(target: Target, { frames = 3, button }: ClickOptions = {}): Promise<ActionResult> {
     return this.pointed(target, async (point) => {
-      this.actor.down(point);
+      this.actor.down(point, button);
       await this.wait(frames);
-      this.actor.up(point);
+      this.actor.up(point, button);
+      await this.wait(1);
+    });
+  }
+
+  /** Touches the screen with a finger for a short time, even while others are held with `touchDown`. */
+  tap(target: Target, { frames = 3 }: PressOptions = {}): Promise<ActionResult> {
+    const { fingers } = this.actor;
+    const finger = fingers.free;
+    return this.touched(target, async (point) => {
+      fingers.down(finger, point);
+      await this.wait(frames);
+      fingers.up(finger);
+      await this.wait(1);
+    });
+  }
+
+  /**
+   * Puts a finger on the screen until `touchUp`.
+   *
+   * @example
+   * ```ts
+   * await driver.touchDown("#joystick")
+   * await driver.touchMove({ x: 160, y: 500 })
+   * await driver.tap("#attack")
+   * await driver.touchUp()
+   * ```
+   */
+  touchDown(target: Target, { finger = 1 }: TouchOptions = {}): Promise<ActionResult> {
+    return this.touched(target, async (point) => {
+      this.actor.fingers.down(finger, point);
+      await this.wait(1);
+    });
+  }
+
+  /** Slides a finger that is on the screen, moving a little on each frame. */
+  async touchMove(to: Target, { finger = 1, frames = 10 }: TouchOptions & PressOptions = {}): Promise<ActionResult> {
+    const start = this.actor.fingers.at(finger);
+    const end = this.actor.aim(to).point;
+    return this.observe(() => this.glide(start, end, frames, (point) => this.actor.fingers.move(finger, point)));
+  }
+
+  /**
+   * Spreads two fingers, or brings them together, around the middle of the target.
+   *
+   * @param scale - Distance of the fingers at the end, for 1 at the start: 2 usually zooms in, 0.5 zooms out.
+   */
+  pinch(target: Target, scale: number, { frames = 10 }: PressOptions = {}): Promise<ActionResult> {
+    if (!(scale > 0) || scale === Infinity) throw new Error("scale must be more than 0: 2 spreads the fingers, 0.5 brings them together.");
+    const { fingers } = this.actor;
+    if (!fingers.isEmpty) throw new Error("A finger is already on the screen: lift it with touch_up.");
+    const { width, height } = this.inspector.screen;
+    const widest = Math.min(width, height) / 2;
+    const distance = widest / Math.max(1, scale);
+    return this.pointed(target, async (center) => {
+      const place = (space: number) => [center.x - space / 2, center.x + space / 2].map((x) => ({ x, y: center.y }));
+      place(distance).forEach((point, index) => fingers.down(index + 1, point));
+      await this.wait(1);
+      await this.glide({ x: distance, y: 0 }, { x: distance * scale, y: 0 }, frames, ({ x }) => {
+        place(x).forEach((point, index) => fingers.move(index + 1, point));
+      });
+      fingers.up(1);
+      fingers.up(2);
+      await this.wait(1);
+    });
+  }
+
+  async touchUp({ finger = 1 }: TouchOptions = {}): Promise<ActionResult> {
+    this.actor.fingers.at(finger);
+    return this.observe(async () => {
+      this.actor.fingers.up(finger);
       await this.wait(1);
     });
   }
@@ -286,26 +401,30 @@ export class Driver {
   }
 
   /** Takes the target and drops it on another one, moving a little on each frame. */
-  drag(target: Target, to: Target, { frames = 10 }: PressOptions = {}): Promise<ActionResult> {
+  drag(target: Target, to: Target, { frames = 10, button = "left" }: ClickOptions = {}): Promise<ActionResult> {
     const end = this.actor.aim(to).point;
     return this.pointed(target, async (start) => {
-      this.actor.down(start);
+      this.actor.down(start, button);
       await this.wait(1);
-      for (let index = 1; index <= frames; index++) {
-        if (this.isLate) {
-          this.framesLeft += frames - index + 1;
-          break;
-        }
-        const progress = index / frames;
-        this.actor.move({
-          x: start.x + (end.x - start.x) * progress,
-          y: start.y + (end.y - start.y) * progress,
-        }, true);
-        await this.wait(1);
-      }
-      this.actor.up(end);
+      await this.glide(start, end, frames, (point) => this.actor.move(point, button));
+      this.actor.up(end, button);
       await this.wait(1);
     });
+  }
+
+  private async glide(start: Point, end: Point, frames: number, move: (point: Point) => void) {
+    for (let index = 1; index <= frames; index++) {
+      if (this.isLate) {
+        this.framesLeft += frames - index + 1;
+        return;
+      }
+      const progress = index / frames;
+      move({
+        x: start.x + (end.x - start.x) * progress,
+        y: start.y + (end.y - start.y) * progress,
+      });
+      await this.wait(1);
+    }
   }
 
   wheel(target: Target, deltaY: number): Promise<ActionResult> {
@@ -488,11 +607,22 @@ export class Driver {
     return result;
   }
 
-  private async pointed(target: Target, action: (point: Point) => Promise<void>): Promise<ActionResult> {
+  private touched(target: Target, action: (point: Point) => Promise<void>): Promise<ActionResult> {
+    const isAlone = this.actor.fingers.isEmpty;
+    return this.pointed(target, action, ({ html }) => (html && !isAlone
+      ? "With another finger on the screen, a browser sends no click to HTML, only touchstart."
+      : undefined));
+  }
+
+  private async pointed(
+    target: Target,
+    action: (point: Point) => Promise<void>,
+    explain?: (hit: Hit) => string | undefined,
+  ): Promise<ActionResult> {
     const aim = this.actor.aim(target);
     const { point } = aim;
     const hit = this.actor.hit(point);
-    const warning = this.explainHit(aim, hit);
+    const warning = this.explainHit(aim, hit) ?? explain?.(hit);
     const result = await this.observe(() => action(point));
     const warnings = joinTexts(warning, result.warning);
     return { ...result, hit: hit.label, ...(warnings ? { warning: warnings } : {}) };
