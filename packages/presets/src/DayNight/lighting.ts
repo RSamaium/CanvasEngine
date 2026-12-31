@@ -123,7 +123,7 @@ function inSchedule(hour: number, [on, off]: [number, number]) {
  * How much a light is switched on (`0` to `1`) at `hour`, including the flame flicker.
  * Lights fade in and out smoothly.
  *
- * @param realTime - real time in seconds, drives the flicker
+ * @param realTime - real time in seconds, from any start, drives the flicker
  */
 export function lightLevel(
   light: DayNightLight,
