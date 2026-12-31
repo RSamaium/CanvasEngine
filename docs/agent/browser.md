@@ -47,6 +47,7 @@ Returns the driver of the page. There is only one: other calls return the same.
 | --- | --- | --- | --- |
 | `paused` | `boolean` | `false` | Stops the time as soon as a canvas is mounted |
 | `maxDuration` | `number` | No limit | Longest real time an action can take, in milliseconds. A slow game then plays fewer frames, and the result has `framesLeft` and a `warning` |
+| `hidden` | `boolean` | `false` | Nobody watches the page: while the driver plays, WebGL draws nothing on the screen, which is much faster with heavy shaders. `screenshot` and `film` still show the right image |
 
 Its methods are those of [`Game`](/agent/testing#methods-of-game), with these differences: `get`, `getAll` and `screenshot` answer without a promise, `screenshot` returns a data URL of the canvas without the HTML placed over it, `film` returns what changed with the data URL in `image`, `stepUntil` does not fail but answers with `reached`, the state is read with `getState()`, and there are also `pause()`, `resume()`, `outline()`, `problems()` and `getLogs(level)`.
 

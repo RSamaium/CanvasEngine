@@ -86,7 +86,7 @@ export class AgentSession {
     if (target.origin !== new URL(origin).origin) throw new Error("page must be a path of the project, such as /?level=2.");
 
     // A slow game answers before the timeout, which is thus left to the ones that are stuck
-    const boot: BootOptions = { paused: true, seed, maxDuration: this.callTimeout * 0.75 };
+    const boot: BootOptions = { paused: true, seed, maxDuration: this.callTimeout * 0.75, hidden: !this.options.headed };
     const script = `globalThis[${JSON.stringify(BOOT_KEY)}] = ${JSON.stringify(boot)};\n${readPageScript()}`;
 
     // Vite discovers the dependencies on the first load, and then needs another one

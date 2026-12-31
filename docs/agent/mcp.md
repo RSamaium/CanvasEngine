@@ -203,6 +203,10 @@ To run the test, see [Test a Game in a Browser](/agent/testing).
 
 ## Slow Games
 
+Nobody sees the frames played between two calls, so they are not drawn on the screen: a heavy shader only takes time when `screenshot` or `film` shows it. The rest of the game is played as usual. With `--headed`, you watch the game, so each frame is drawn.
+
+What the game draws in a texture is always drawn, as a later frame may use it: a [`Capture`](/components/capture), or footprints that stay on the ground.
+
 A call takes at most three quarters of `--timeout`. When the game is too slow to play all its frames in this time, the answer tells how many are left, and the game goes on with the next call:
 
 ```json
@@ -214,7 +218,7 @@ A call takes at most three quarters of `--timeout`. When the game is too slow to
 }
 ```
 
-When the game is slow because of its shaders, [use the graphics card](#use-the-graphics-card).
+When the game is slow because of what it draws, [use the graphics card](#use-the-graphics-card).
 
 A game that does not answer at all before `--timeout` is stuck, most often in an infinite loop. It is closed: call `run` again.
 
