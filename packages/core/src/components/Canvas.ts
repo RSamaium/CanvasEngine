@@ -14,6 +14,7 @@ import { DisplayObjectProps, Size } from "./types/DisplayObject";
 import { Scheduler, Tick } from "../directives/Scheduler";
 import { GlobalAssetLoader } from "../utils/GlobalAssetLoader";
 import { registerMountedCanvas } from "../engine/devtools";
+import { requestTransformedLayouts } from "../engine/layoutPlaceholder";
 
 interface CanvasElement extends Element<ComponentInstance> {
   render: (rootElement: HTMLElement, app?: Application) => void;
@@ -99,6 +100,7 @@ export const Canvas: ComponentFunction<CanvasProps> = async (props = {}) => {
 
     const renderEffect = effect(() => {
       canvasElement.propObservables!.tick();
+      requestTransformedLayouts();
       renderer.render(canvasElement.componentInstance as any);
     });
 

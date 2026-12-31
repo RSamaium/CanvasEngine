@@ -1,0 +1,43 @@
+<Canvas backgroundColor="#102030">
+  <Container filters={filters}>
+    <Rect x={0} y={0} width={1280} height={720} color="#336699" />
+    <Rect id="hero" x y={300} width={40} height={40} color="white" />
+  </Container>
+</Canvas>
+
+<script>
+  import { mount, signal, tick } from "canvasengine";
+  import { Filter, GlProgram, Graphics, RenderTexture, defaultFilterVert } from "pixi.js";
+
+  // "screen", "steps" for a filter that needs another one before the screen, or "texture" for one kept by the game
+  const { where } = defineProps({ where: { default: "screen" } });
+
+  /** Slow for the processor, on each pixel. */
+  const createFilter = () => new Filter({
+    glProgram: GlProgram.from({
+      vertex: defaultFilterVert,
+      fragment: `
+        in vec2 vTextureCoord;
+        out vec4 finalColor;
+        uniform sampler2D uTexture;
+        void main() {
+          float light = 0.0;
+          for (int i = 0; i < 150; i++) light += sin(vTextureCoord.x * float(i) + cos(vTextureCoord.y * float(i)));
+          finalColor = texture(uTexture, vTextureCoord) * (0.8 + 0.2 * sin(light));
+        }`,
+    }),
+  });
+
+  const filters = { screen: [createFilter()], steps: [createFilter(), createFilter()], texture: [] }[where()];
+  const x = signal(0);
+  const target = RenderTexture.create({ width: 1280, height: 720 });
+  const drawing = new Graphics().rect(0, 0, 1280, 720).fill("red");
+  drawing.filters = [createFilter()];
+
+  let context;
+  mount((element) => ({ context } = element.props));
+  tick(() => {
+    x.update((value) => value + 1);
+    if (where() === "texture") context?.app()?.renderer.render({ container: drawing, target });
+  });
+</script>

@@ -7,7 +7,7 @@ Any change that adds or modifies a public API ships with its documentation in th
 ### Where
 
 - Pages live in `docs/`, one page per component or feature, in the folder of its section: `docs/components/`, `docs/directives/`, `docs/presets/`, `docs/3d/`, `docs/api/`...
-- Add each new page to the sidebar in `docs/.vitepress/config.ts`. A new section also needs its path in the `sidebar` map at the bottom of that file.
+- Add each new page to the sidebar in `docs/.vitepress/config.ts`.
 - Exported functions, classes and props interfaces also get JSDoc comments in the source, with an `@example`.
 
 ### What a page contains

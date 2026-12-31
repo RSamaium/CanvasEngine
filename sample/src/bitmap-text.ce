@@ -1,0 +1,27 @@
+<Canvas backgroundColor="#182235">
+  <Container>
+    <BitmapText text={score} x={40} y={30} size={64} color="#ffd166" fontFamily="Arial" />
+    <Text text="Each number is a BitmapText, changed at each frame" x={40} y={110} size={16} color="#8fa7c1" />
+    @for (cell of cells) {
+      <BitmapText text={cell.value} x={cell.x} y={cell.y} size={18} color={cell.color} fontFamily="Arial" />
+    }
+  </Container>
+</Canvas>
+
+<script>
+  import { signal, tick } from "canvasengine";
+
+  const COLORS = ["#ff6b6b", "#4ecdc4", "#f7fff7", "#ffe66d"];
+  const score = signal(0);
+  const cells = Array.from({ length: 240 }, (_, index) => ({
+    value: signal(index),
+    x: 40 + (index % 12) * 78,
+    y: 150 + Math.floor(index / 12) * 26,
+    color: COLORS[index % COLORS.length],
+  }));
+
+  tick(() => {
+    score.update((value) => value + 7);
+    for (const cell of cells) cell.value.update((value) => (value + 13) % 100000);
+  });
+</script>

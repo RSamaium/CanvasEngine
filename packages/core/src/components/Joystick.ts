@@ -4,7 +4,7 @@
  * Inspired by https://github.com/endel/pixi-virtual-joystick
  */
 
-import * as PIXI from "pixi.js";
+import { Point } from "pixi.js";
 import { Container, Graphics, Sprite, h, signal, isSignal, computed } from "../";
 import type { DisplayObjectProps } from "./types/DisplayObject";
 
@@ -79,7 +79,7 @@ export function Joystick(opts: JoystickSettings = {}) {
     return Math.min(1, distance / outerRadius);
   }
 
-  function getDirection(center: PIXI.Point) {
+  function getDirection(center: Point) {
     let rad = Math.atan2(center.y, center.x); // [-PI, PI]
     if ((rad >= -Math.PI / 8 && rad < 0) || (rad >= 0 && rad < Math.PI / 8)) {
       return Direction.RIGHT;
@@ -179,7 +179,7 @@ export function Joystick(opts: JoystickSettings = {}) {
     const visualRatio = visualDistance / distance;
     const visualX = sideX * visualRatio;
     const visualY = sideY * visualRatio;
-    const directionPoint = new PIXI.Point(sideX, sideY);
+    const directionPoint = new Point(sideX, sideY);
     let angle = -(Math.atan2(sideY, sideX) * 180) / Math.PI;
     if (angle < 0) {
       angle += 360;

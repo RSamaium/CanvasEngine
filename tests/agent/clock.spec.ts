@@ -60,6 +60,19 @@ describe("Clock", () => {
     expect(order[0][1]).toBeCloseTo(5, 6);
   });
 
+  test("Date keeps its other uses", () => {
+    const now = Date.now();
+    expect(Date()).toBe(new Date(now).toString());
+    expect(new Date(2020, 1, 3).getMonth()).toBe(1);
+    expect(Date.UTC(1970, 0, 2)).toBe(86_400_000);
+    expect(new Date().constructor).toBe(Date);
+    class Day extends Date {}
+    expect(new Day()).toBeInstanceOf(Day);
+    expect(new Day().getTime()).toBe(now);
+    // A date the page did not make itself
+    expect(structuredClone(new Date())).toBeInstanceOf(Date);
+  });
+
   test("cancelled timers and frames do not run", async () => {
     const callback = vi.fn();
     clearTimeout(setTimeout(callback, 1));

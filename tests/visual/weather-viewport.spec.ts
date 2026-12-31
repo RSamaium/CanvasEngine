@@ -7,8 +7,8 @@ const PACKAGES = `/@fs${path.resolve(path.dirname(fileURLToPath(import.meta.url)
 
 const SCREEN = { width: 640, height: 360 };
 
-/** Mounts a Weather in a Viewport, alone on the page. */
-async function mountWeather(page: Page, props: Record<string, unknown>) {
+/** Mounts a Weather, or another component of the presets, in a Viewport, alone on the page. */
+async function mountWeather(page: Page, props: Record<string, unknown>, component = "Weather") {
   await page.setViewportSize(SCREEN);
   await page.route("**/weather-viewport.html", (route) =>
     route.fulfill({
@@ -16,7 +16,7 @@ async function mountWeather(page: Page, props: Record<string, unknown>) {
       body: `<!doctype html><style>body{margin:0;overflow:hidden}#root{width:${SCREEN.width}px;height:${SCREEN.height}px}</style><div id="root"></div>
 <script type="module">
   import { Canvas, Container, Viewport, bootstrapCanvas, h } from "${PACKAGES}/core/src/index.ts";
-  import { Weather } from "${PACKAGES}/presets/src/index.ts";
+  import { ${component} as Shown } from "${PACKAGES}/presets/src/index.ts";
   // the wind does not blow: only the camera can move the pattern
   Math.random = () => 0.5;
   const frame = window.requestAnimationFrame.bind(window);
@@ -25,7 +25,7 @@ async function mountWeather(page: Page, props: Record<string, unknown>) {
   const props = ${JSON.stringify(props)};
   await bootstrapCanvas(document.getElementById("root"), () =>
     h(Canvas, { width: ${SCREEN.width}, height: ${SCREEN.height}, background: "#8090a0" },
-      h(Viewport, { worldWidth: 4000, worldHeight: 4000, clamp: false }, h(Weather, props))));
+      h(Viewport, { worldWidth: 4000, worldHeight: 4000, clamp: false }, h(Shown, props))));
   window.ready = true;
 </script>`,
     }),
@@ -52,7 +52,10 @@ async function look(page: Page, center: { x: number; y: number }, zoom: number, 
     },
     { zoom, shift, center },
   );
-  await page.waitForTimeout(150);
+  // a slow machine may not have drawn the new view after a fixed time
+  await page.evaluate(async () => {
+    for (let i = 0; i < 5; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+  });
   const png = (await page.screenshot()).toString("base64");
   return page.evaluate(
     async ({ png, zoom, shift }) => {
@@ -96,6 +99,22 @@ for (const { preset, center } of [
     expect(pattern).toBeGreaterThan(5);
 
     // the same place, seen from another height, then from aside
+    expect(difference(start, await look(page, center, 0.5))).toBeLessThan(pattern * 0.05);
+    expect(difference(start, await look(page, center, 0.8, 120))).toBeLessThan(pattern * 0.05);
+  });
+}
+
+for (const [name, levels] of [
+  ["snow", { snow: 0.5 }],
+  ["puddles", { wetness: 1 }],
+] as const) {
+  test(`the ${name} of WeatherGround stay on the ground when the camera zooms and moves`, async ({ page }) => {
+    test.slow();
+    const center = { x: 1320, y: 1180 };
+    await mountWeather(page, levels, "WeatherGround");
+    const start = await look(page, center, 1);
+    const pattern = spread(start);
+    expect(pattern).toBeGreaterThan(20);
     expect(difference(start, await look(page, center, 0.5))).toBeLessThan(pattern * 0.05);
     expect(difference(start, await look(page, center, 0.8, 120))).toBeLessThan(pattern * 0.05);
   });

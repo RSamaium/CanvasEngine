@@ -1,32 +1,34 @@
 import { Effect, effect, isSignal, untracked, WritableSignal } from "@signe/reactive";
 import { Assets, ObservablePoint, Graphics as PixiGraphics } from "pixi.js";
+import { createDomReplacement } from "../engine/domReplacement";
 import { createComponent, Element, registerComponent } from "../engine/reactive";
 import { ComponentInstance, DisplayObject } from "./DisplayObject";
 import { DisplayObjectProps } from "./types/DisplayObject";
 import { SignalOrPrimitive } from "./types";
 import { isPercent, toNumeric } from "../utils/functions";
 import { setObservablePoint } from "../engine/utils";
+import { toFill, toStroke, type Fill } from "../utils/fills";
 
 interface GraphicsProps extends DisplayObjectProps {
   draw?: (graphics: PixiGraphics, width: number, height: number, anchor?: [number, number]) => void;
 }
 
 interface RectProps extends DisplayObjectProps {
-  color: SignalOrPrimitive<string>;
+  color: SignalOrPrimitive<Fill>;
 }
 
 interface CircleProps extends DisplayObjectProps {
   radius: SignalOrPrimitive<number>;
-  color: SignalOrPrimitive<string>;
+  color: SignalOrPrimitive<Fill>;
 }
 
 interface EllipseProps extends DisplayObjectProps {
-  color: SignalOrPrimitive<string>;
+  color: SignalOrPrimitive<Fill>;
 }
 
 interface TriangleProps extends DisplayObjectProps {
   base: SignalOrPrimitive<number>;
-  color: SignalOrPrimitive<string>;
+  color: SignalOrPrimitive<Fill>;
 }
 
 interface SvgProps extends DisplayObjectProps {
@@ -258,6 +260,11 @@ class CanvasGraphics extends DisplayObject(PixiGraphics) {
     }
   }
 
+  /** Calls the draw function again. The signals already followed stay the same. */
+  redraw() {
+    if (!this.destroyed) untracked(() => this.#redraw?.());
+  }
+
   /** Redraws when the size or anchor differs from the last drawing. */
   #redrawIfSizeChanged() {
     const redraw = this.#redraw;
@@ -316,6 +323,9 @@ const graphicsAnchor = (anchor, width, height) => {
  */
 const propValue = (value: any) => isSignal(value) ? value() : value;
 
+/** An image used as a color has just been loaded. */
+const redrawShape = (g: any) => g.redraw?.();
+
 export function Rect(props: RectProps) {
   const { color, borderRadius, border } = props as any;
 
@@ -330,9 +340,9 @@ export function Rect(props: RectProps) {
       }
       const borderValue = propValue(border);
       if (borderValue) {
-        g.stroke(borderValue);
+        g.stroke(toStroke(borderValue, () => redrawShape(g)));
       }
-      g.fill(propValue(color));
+      g.fill(toFill(propValue(color), () => redrawShape(g)));
     },
     ...props
   })
@@ -350,9 +360,9 @@ export function Circle(props: CircleProps) {
       }
       const borderValue = propValue(border);
       if (borderValue) {
-        g.stroke(borderValue);
+        g.stroke(toStroke(borderValue, () => redrawShape(g)));
       }
-      g.fill(propValue(color));
+      g.fill(toFill(propValue(color), () => redrawShape(g)));
     },
     ...props
   })
@@ -367,9 +377,9 @@ export function Ellipse(props: EllipseProps) {
       g.ellipse(x + width / 2, y + height / 2, width / 2, height / 2);
       const borderValue = propValue(border);
       if (borderValue) {
-        g.stroke(borderValue);
+        g.stroke(toStroke(borderValue, () => redrawShape(g)));
       }
-      g.fill(propValue(color));
+      g.fill(toFill(propValue(color), () => redrawShape(g)));
     },
     ...props
   })
@@ -385,10 +395,10 @@ export function Triangle(props: TriangleProps) {
       g.lineTo(x + gWidth / 2, y);
       g.lineTo(x + gWidth, y + gHeight);
       g.lineTo(x, y + gHeight);
-      g.fill(propValue(color));
+      g.fill(toFill(propValue(color), () => redrawShape(g)));
       const borderValue = propValue(border);
       if (borderValue) {
-        g.stroke(borderValue);
+        g.stroke(toStroke(borderValue, () => redrawShape(g)));
       }
     },
     ...props
@@ -420,9 +430,11 @@ export function Triangle(props: TriangleProps) {
  * // Legacy usage
  * const svgLegacy = Svg({ svg: "<svg>...</svg>" });
  * ```
+ *
+ * In a `DOMContainer`, `content` and `svg` are not drawn by PixiJS: they become an `<svg>` element of the page.
  */
 export function Svg(props: SvgProps) {
-  return Graphics({
+  const element = Graphics({
     draw: async (g) => {
       if (props.src) {
         // Load SVG from source URL with graphics context parsing
@@ -445,5 +457,20 @@ export function Svg(props: SvgProps) {
       }
     },
     ...props
-  })
+  });
+
+  const markup = props.content || props.svg;
+  if (markup && !props.src) {
+    let domSvg: Element | undefined;
+    element.toDom = () => (domSvg ??= createDomSvg(element, markup));
+  }
+  return element;
 }
+
+/** Creates the `<svg>` of the page. */
+const createDomSvg = (element: Element, markup: string): Element => {
+  // The HTML parser creates the tags in the SVG namespace: `createElement("rect")` would give an unknown HTML tag, never displayed
+  const template = document.createElement("template");
+  template.innerHTML = markup;
+  return createDomReplacement(element, "DOMElement", { element: { value: template.content.querySelector("svg") } });
+};

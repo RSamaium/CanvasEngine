@@ -1,0 +1,15 @@
+<Canvas backgroundColor="#16202e">
+  <Viewport worldWidth={2000} worldHeight={2000}>
+    <Rect width={60} height={60} color="#ff8800" x={20} y={20} />
+    <Container display="flex" flexDirection="column" gap={10} x={20} y={100} width={200} height={120}>
+      <Rect width={50} height={30} color="#33cc66" />
+      <Rect width={50} height={30} color="#3366ff" />
+    </Container>
+    <Weather />
+  </Viewport>
+  <DOMContainer><p>Hello</p></DOMContainer>
+</Canvas>
+
+<script>
+  import { Weather } from '@canvasengine/presets'
+</script>

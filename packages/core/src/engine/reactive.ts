@@ -9,7 +9,6 @@ import {
   from,
   map,
   of,
-  share,
   shareReplay,
   switchMap,
   debounceTime,
@@ -21,6 +20,7 @@ import {
 } from "rxjs";
 import { ComponentInstance } from "../components/DisplayObject";
 import { Directive, applyDirective } from "./directive";
+import { toDomElement } from "./domReplacement";
 import { isObject, isPromise, set } from "./utils";
 import { toNumeric } from "../utils/functions";
 
@@ -55,6 +55,8 @@ export interface Element<T = ComponentInstance> {
   pendingUpdates?: Map<string, () => void>;
   /** Set once the element has been torn down by `destroyElement`. */
   isDestroyed?: boolean;
+  /** Gives the element which takes the place of this one in a `DOMContainer`: always the same. */
+  toDom?: () => Element;
 }
 
 type FlowResult = {
@@ -97,14 +99,10 @@ export const isPrimitive = (value) => {
   );
 };
 
-const DOM_ROUTING_MAP: Record<string, string> = {
-  Sprite: "DOMSprite",
-};
-
-const DOM_ALLOWED_TAGS = new Set(["DOMContainer", "DOMElement", "DOMSprite"]);
 const DOM_UNSUPPORTED_TAGS = new Set([
   "Canvas",
   "Container",
+  "RenderLayer",
   "Graphics",
   "Rect",
   "Circle",
@@ -112,13 +110,20 @@ const DOM_UNSUPPORTED_TAGS = new Set([
   "Triangle",
   "Svg",
   "Mesh",
+  "Rope",
+  "Card3D",
   "Scene",
   "ParticlesEmitter",
   "Sprite",
+  "Gif",
   "Video",
   "Text",
+  "BitmapText",
+  "HTMLText",
   "TilingSprite",
+  "Particles",
   "Viewport",
+  "Capture",
   "NineSliceSprite",
   "Button",
   "Joystick",
@@ -150,71 +155,24 @@ const hasDomAncestor = (element: Element | null): boolean => {
   return false;
 };
 
-const cleanupElementForRouting = (element: Element) => {
-  element.propSubscriptions?.forEach((sub) => sub.unsubscribe());
-  element.effectSubscriptions?.forEach((sub) => sub.unsubscribe());
-  element.effectUnmounts?.forEach((fn) => fn?.());
-};
-
 const routeDomComponent = (parent: Element, child: Element): Element => {
   if (!hasDomAncestor(parent)) {
     return child;
   }
-  if (DOM_ALLOWED_TAGS.has(child.tag)) {
-    return child;
-  }
-  const routedTag = DOM_ROUTING_MAP[child.tag];
-  if (routedTag) {
-    cleanupElementForRouting(child);
-    const routedProps = child.propObservables ?? child.props;
-    return createComponent(routedTag, routedProps);
-  }
-  if (DOM_UNSUPPORTED_TAGS.has(child.tag)) {
+  const routed = toDomElement(child);
+  if (DOM_UNSUPPORTED_TAGS.has(routed.tag)) {
     throw new Error(
-      `Component ${child.tag} is not implemented for DOMContainer context yet. Only Sprite is supported.`
+      `Component ${child.tag} is not implemented for DOMContainer context yet. Only Sprite and <svg> are supported.`
     );
   }
-  return child;
+  return routed;
 };
 
 export function registerComponent(name, component) {
   components[name] = component;
 }
 
-// Track if components have been registered to avoid duplicate imports
-let componentsRegistered = false;
-
-/**
- * Registers all default CanvasEngine components.
- * 
- * This function imports and registers all core components that are available by default.
- * It's called automatically by bootstrapCanvas() if no custom component configuration is provided.
- * 
- * Components register themselves when their modules are imported, so this function ensures
- * all component modules are loaded. Since components call registerComponent() at module load time,
- * importing them will automatically register them synchronously.
- * 
- * @example
- * ```typescript
- * // Register all default components manually
- * registerAllComponents();
- * 
- * // Now you can use any component
- * const sprite = createComponent('Sprite', { image: 'hero.png' });
- * ```
- */
-export function registerAllComponents() {
-  if (componentsRegistered) {
-    return;
-  }
-
-  // Components are registered when their modules are imported
-  // Since bootstrap.ts imports all components, they should already be registered
-  // when bootstrapCanvas() is called. This function just marks that registration
-  // has been attempted. If components aren't registered yet, they will be when
-  // bootstrap.ts imports them (which happens before bootstrapCanvas() is called).
-  componentsRegistered = true;
-}
+export const isComponentRegistered = (name: string): boolean => components[name] !== undefined;
 
 /**
  * Checks if all dependencies are ready (not undefined).
@@ -727,6 +685,20 @@ function normalizeNumericProps(props: Props): Props {
  */
 function bindElementProps(element: Element, props: Props) {
   const instance = element.componentInstance;
+  // Until all the props are read, the directives wait: they receive the whole value when they are mounted or patched
+  let isBound = false;
+  const updateDirective = (path: string, key: string, value: any) => {
+    if (!isBound) return;
+    if (path == "") {
+      element.directives[key]?.onUpdate?.(value, element);
+      return;
+    }
+    // A signal in the object given to a directive, as in `sound={{ playing }}`
+    const [name, ...parents] = path.split(".");
+    // Not mounted yet: the directive will read the new value in the props
+    if (!element.props.context) return;
+    element.directives[name]?.onUpdate?.(element.props[name], element, [...parents, key].join("."));
+  };
   const recursiveProps = (props, path = "") => {
     const _set = (path, key, value) => {
       if (path == "") {
@@ -782,9 +754,7 @@ function bindElementProps(element: Element, props: Props) {
         const pendingKey = (path ? path + "." : "") + key;
         const applyValue = (value) => {
           _set(path, key, value);
-          if (element.directives[key]) {
-            element.directives[key].onUpdate?.(value, element);
-          }
+          updateDirective(path, key, value);
           if (key == "tick") {
             return
           }
@@ -847,6 +817,7 @@ function bindElementProps(element: Element, props: Props) {
     });
   };
   recursiveProps(props);
+  isBound = true;
 }
 
 /**
@@ -871,7 +842,9 @@ const isArrayChangeRecord = (value: unknown): boolean =>
 
 export function createComponent(tag: string, props?: Props): Element {
   if (!components[tag]) {
-    throw new Error(`Component ${tag} is not registered`);
+    throw new Error(
+      `Component ${tag} is not registered. Import it from its package, or call registerAllComponents() to use the components by name.`
+    );
   }
   // The attributes of an HTML element stay as they are written
   if (props && tag !== "DOMElement") props = normalizeNumericProps(props);
@@ -1989,7 +1962,8 @@ export function cond(
     ...elseIfConditions,
   ];
 
-  // All conditions are now signals, so we always use the reactive path
+  // All conditions are now signals, so we always use the reactive path.
+  // The last content is given again to who comes next: an HTML element listens to its children before the engine mounts them.
   return new Observable<{ elements: Element[], type?: "init" | "remove" }>(subscriber => {
     const subscriptions: Subscription[] = [];
 
@@ -2080,5 +2054,5 @@ export function cond(
         destroyElement(currentElement);
       }
     };
-  }).pipe(share());
+  }).pipe(shareReplay({ bufferSize: 1, refCount: true }));
 }

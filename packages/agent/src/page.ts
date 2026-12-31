@@ -11,7 +11,7 @@ const target = globalThis as any;
 
 if (!target[PAGE_KEY]) {
   const boot: BootOptions = target[BOOT_KEY] ?? {};
-  const driver = createDriver({ paused: boot.paused });
+  const driver = createDriver({ paused: boot.paused, maxDuration: boot.maxDuration, hidden: boot.hidden });
   // From the first script, so that a slow loading does not play a part of the game
   if (boot.paused) driver.pause();
   if (boot.seed !== undefined) Math.random = seededRandom(boot.seed);

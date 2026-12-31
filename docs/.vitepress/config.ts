@@ -57,12 +57,24 @@ const guideMenu = [
         link: "/concepts/lazy-loading",
       },
       {
+        text: "Loading Assets",
+        link: "/concepts/assets",
+      },
+      {
         text: "Primitive Animation",
         link: "/concepts/animation",
       },
       {
         text: "Styling",
         link: "/concepts/styling",
+      },
+      {
+        text: "Gradients and patterns",
+        link: "/concepts/fills",
+      },
+      {
+        text: "Accessibility",
+        link: "/concepts/accessibility",
       }
     ],
   },
@@ -79,6 +91,10 @@ const guideMenu = [
         link: "/components/container",
       },
       {
+        text: "RenderLayer",
+        link: "/components/render-layer",
+      },
+      {
         text: "Graphics",
         link: "/components/graphic",
       },
@@ -91,12 +107,24 @@ const guideMenu = [
         link: "/components/text",
       },
       {
+        text: "BitmapText",
+        link: "/components/bitmap-text",
+      },
+      {
+        text: "HTMLText",
+        link: "/components/html-text",
+      },
+      {
         text: "Button",
         link: "/components/button",
       },
       {
         text: "Sprite",
         link: "/components/sprite",
+      },
+      {
+        text: "Gif",
+        link: "/components/gif",
       },
       {
         text: "NineSliceSprite",
@@ -107,8 +135,16 @@ const guideMenu = [
         link: "/components/viewport",
       },
       {
+        text: "Capture",
+        link: "/components/capture",
+      },
+      {
         text: "TilingSprite",
         link: "/components/tiling-sprite",
+      },
+      {
+        text: "Particles",
+        link: "/components/particles",
       },
       {
         text: "Video",
@@ -117,6 +153,14 @@ const guideMenu = [
       {
         text: "Mesh",
         link: "/components/mesh",
+      },
+      {
+        text: "Rope",
+        link: "/components/rope",
+      },
+      {
+        text: "Card3D",
+        link: "/components/card-3d",
       },
       {
         text: "DOMContainer",
@@ -275,6 +319,14 @@ const guideMenu = [
       {
         text: "Compile without Node",
         link: "/advanced/compile-without-node",
+      },
+      {
+        text: "Size of a Game",
+        link: "/advanced/bundle-size",
+      },
+      {
+        text: "WebGPU",
+        link: "/advanced/webgpu",
       }
     ],
   },
@@ -298,16 +350,8 @@ export default defineConfig({
         link: "/get_started/installation",
       },
     ],
-    sidebar: {
-      "/": guideMenu,
-      "/get_started/": guideMenu,
-      "/components/": guideMenu,
-      "/directives/": guideMenu,
-      "/presets/": guideMenu,
-      "/3d/": guideMenu,
-      "/api/": guideMenu,
-      "/agent/": guideMenu,
-    },
+    // One menu for all the pages: `llms.txt` repeats its whole list for each path given here
+    sidebar: guideMenu,
   },
   vite: {
     plugins: [llmstxt()]

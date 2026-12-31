@@ -1,13 +1,16 @@
 import { DOMContainer as PixiDOMContainer } from "pixi.js";
+import { from, Observable, Subscription } from "rxjs";
 import {
   createComponent,
   Element,
+  isElement,
   registerComponent,
 } from "../engine/reactive";
+import { toDomElement } from "../engine/domReplacement";
 import { ComponentInstance, DisplayObject, OnHook } from "./DisplayObject";
 import { ComponentFunction } from "../engine/signal";
 import { DisplayObjectProps } from "./types/DisplayObject";
-import { isObservable } from "../engine/utils";
+import { isObservable, isPromise } from "../engine/utils";
 import { isSignal } from "@signe/reactive";
 
 export interface DOMElementProps extends DisplayObjectProps {
@@ -206,6 +209,21 @@ const EVENTS = [
   "selectnone",
 ];
 
+/** The place, among the children of an HTML element, of what a condition, a loop or an asynchronous component gives. */
+interface ChildFlow {
+  /** An empty text, invisible in the page, which comes just after the content. `null` for the children of the element itself. */
+  end: Text | null;
+  /** The last content */
+  content?: any;
+  subscription?: Subscription;
+  /** Undoes what is not an element of the engine: texts and their signals */
+  cleanups: (() => void)[];
+  /** The flows in the content: a condition in a loop, for example */
+  flows: Map<any, ChildFlow>;
+}
+
+const createChildFlow = (end: Text | null): ChildFlow => ({ end, cleanups: [], flows: new Map() });
+
 export class CanvasDOMElement {
   public element: HTMLElement;
   private eventListeners: Map<string, (e: Event) => void> = new Map();
@@ -215,7 +233,7 @@ export class CanvasDOMElement {
   private valueSignal: any = null;
   private isFormElementType: boolean = false;
   private classSubscriptions: Array<{ unsubscribe: () => void }> = [];
-  private childTextSubscriptions: Array<{ unsubscribe: () => void }> = [];
+  private childFlow: ChildFlow = createChildFlow(null);
 
   /**
    * Checks if the element is a form element that supports the value attribute
@@ -304,57 +322,96 @@ export class CanvasDOMElement {
     });
   }
 
-  private appendChildElement(child: any) {
+  /** Puts a node before the end of a flow, or moves it there. */
+  private insertNode(node: Node, { end }: ChildFlow) {
+    // `textContent` may have removed the end
+    this.element.insertBefore(node, end?.parentNode === this.element ? end : null);
+  }
+
+  private insertText(value: any, flow: ChildFlow) {
+    const text = document.createTextNode(value == null ? "" : String(value));
+    this.insertNode(text, flow);
+    flow.cleanups.push(() => text.remove());
+    return text;
+  }
+
+  private insertChild(child: any, flow: ChildFlow) {
     if (child === null || child === undefined || child === false) return;
 
     if (typeof child === "string" || typeof child === "number") {
-      this.element.appendChild(document.createTextNode(String(child)));
+      this.insertText(child, flow);
       return;
     }
 
     if (isSignal(child)) {
-      const textNode = document.createTextNode(
-        child() == null ? "" : String(child())
-      );
-      this.element.appendChild(textNode);
-      if (child.observable?.subscribe) {
-        const sub = child.observable.subscribe((value: any) => {
-          textNode.textContent = value == null ? "" : String(value);
-        });
-        this.childTextSubscriptions.push(sub);
-      }
+      const text = this.insertText(child(), flow);
+      const subscription = (child as any).observable?.subscribe((value: any) => {
+        text.textContent = value == null ? "" : String(value);
+      });
+      if (subscription) flow.cleanups.push(() => subscription.unsubscribe());
       return;
     }
 
-    if (isObservable(child)) {
-      child.subscribe((value: any) => {
-        if (value && typeof value === "object" && "elements" in value) {
-          const elements = value.elements || [];
-          elements.forEach((element: any) => this.appendChildElement(element));
-        } else if (Array.isArray(value)) {
-          value.forEach((element) => this.appendChildElement(element));
-        } else {
-          this.appendChildElement(value);
-        }
-      });
+    if (isObservable(child) || isPromise(child)) {
+      this.insertFlow(child, flow);
       return;
     }
 
     if (Array.isArray(child)) {
-      child.forEach((item) => this.appendChildElement(item));
+      child.forEach((item) => this.insertChild(item, flow));
       return;
     }
 
-    const childElement = child?.componentInstance?.element;
+    const childElement = (isElement(child) ? toDomElement(child) : child)?.componentInstance?.element;
     if (childElement) {
-      this.element.appendChild(childElement);
+      this.insertNode(childElement, flow);
       return;
     }
 
     const nestedChildren = child?.props?.children;
     if (nestedChildren) {
-      this.appendChildElement(nestedChildren);
+      this.insertChild(nestedChildren, flow);
     }
+  }
+
+  private insertFlow(source: Observable<any> | Promise<any>, parent: ChildFlow) {
+    const known = parent.flows.get(source);
+    if (known) {
+      // The loop it is in gives its items again, maybe in another order
+      this.insertNode(known.end!, parent);
+      this.setFlowContent(known, known.content);
+      return;
+    }
+
+    const flow = createChildFlow(document.createTextNode(""));
+    parent.flows.set(source, flow);
+    this.insertNode(flow.end!, parent);
+    flow.subscription = from(source).subscribe((value: any) => {
+      this.setFlowContent(flow, value && typeof value === "object" && "elements" in value ? value.elements : value);
+    });
+  }
+
+  /** The elements which are not in the content anymore are removed by the engine, which destroys them. */
+  private setFlowContent(flow: ChildFlow, content: any) {
+    flow.content = content;
+    flow.cleanups.splice(0).forEach((cleanup) => cleanup());
+
+    const sources = new Set([content].flat(Infinity));
+    flow.flows.forEach((nested, source) => {
+      if (sources.has(source)) return;
+      flow.flows.delete(source);
+      this.releaseFlow(nested);
+    });
+
+    this.insertChild(content, flow);
+  }
+
+  private releaseFlow(flow: ChildFlow) {
+    flow.subscription?.unsubscribe();
+    flow.cleanups.splice(0).forEach((cleanup) => cleanup());
+    flow.flows.forEach((nested) => this.releaseFlow(nested));
+    flow.flows.clear();
+    flow.end?.remove();
   }
 
   /**
@@ -417,7 +474,7 @@ export class CanvasDOMElement {
 
     this.setEventHandlers(props);
     if (props.children) {
-      this.appendChildElement(props.children);
+      this.insertChild(props.children, this.childFlow);
     }
     this.onUpdate(props);
   }
@@ -543,10 +600,7 @@ export class CanvasDOMElement {
         sub.unsubscribe();
       }
       this.classSubscriptions = [];
-      for (const sub of this.childTextSubscriptions) {
-        sub.unsubscribe();
-      }
-      this.childTextSubscriptions = [];
+      this.releaseFlow(this.childFlow);
 
       this.element.remove();
 

@@ -1,0 +1,103 @@
+<Canvas backgroundColor="#0b3a5c">
+  <Container sortableChildren={true}>
+    <Viewport worldWidth={1920} worldHeight={1280} wheel={true} drag={true} clamp={clampOptions} sortableChildren={true}>
+      <Sprite image="./beach.webp" zIndex={0} />
+      <WeatherGround levels={ground} effect={cycle.effect} mask={mask} zIndex={1} />
+      <GroundEffects />
+
+      <Sprite
+        image="./characters/knight.png"
+        x={heroX}
+        y={heroY}
+        anchor={[0.5, 1]}
+        zIndex={heroY}
+        controls={heroControls}
+        viewportFollow={true}
+        groundCaster={heroGround}
+      />
+
+      <WeatherCycle cycle={cycle} onLightning={thunder} transition={2500} zIndex={5000} />
+    </Viewport>
+
+    <Container x={16} y={16} zIndex={100}>
+      <Rect x={0} y={0} width={330} height={104} color="#0a0f1a" alpha={0.82} borderRadius={12} />
+      <Text text="WEATHER CYCLE" x={16} y={12} color="#8fa7c1" size={11} fontFamily="Arial" style={{ fontWeight: "700", letterSpacing: 1.6 }} />
+      <Text text={stateLabel} x={16} y={32} color="#f8fbff" size={14} fontFamily="Arial" />
+      <Text text={groundLabel} x={16} y={56} color="#ffd98b" size={12} fontFamily="monospace" />
+      <Text text={thunderLabel} x={16} y={78} color="#c7d5e5" size={12} fontFamily="Arial" />
+    </Container>
+
+    <Container x={16} y={132} zIndex={100}>
+      @for (button of buttons) {
+        <Container x={0} y={button.y} click={button.choose} cursor="pointer">
+          <Rect x={0} y={0} width={130} height={28} color="#111c2b" alpha={0.88} borderRadius={7} />
+          <Text text={button.name} x={12} y={6} color="#c7d5e5" size={13} fontFamily="Arial" />
+        </Container>
+      }
+    </Container>
+  </Container>
+</Canvas>
+
+<script>
+  import { computed, signal } from "canvasengine";
+  import {
+    GroundEffects,
+    TEMPERATE_CYCLE,
+    WeatherCycle,
+    WeatherGround,
+    createGroundMask,
+    createSurfaceSampler,
+    useGroundLevels,
+    useWeatherCycle,
+  } from "@canvasengine/presets";
+
+  const clampOptions = { direction: "all" };
+  // The seasons are mixed here, to see everything in a few minutes
+  const states = {
+    ...TEMPERATE_CYCLE,
+    snow: { weather: "winterSnow", duration: 40, next: { clear: 1, hail: 1 } },
+    hail: { weather: "hailstorm", duration: 25, next: "rain" },
+    heat: { weather: "desertHeat", duration: 30, next: "clear" },
+    aurora: { weather: "northernLights", duration: 30, next: "clear" },
+    lagoon: { weather: "lagoon", duration: 30, next: "clear" },
+  };
+  const cycle = useWeatherCycle({ states, start: "rain" });
+  const buttons = Object.keys(states).map((name, index) => ({ name, y: index * 34, choose: () => cycle.setState(name) }));
+  const ground = useGroundLevels({ effect: cycle.effect, fillTime: 15, dryTime: 25 });
+
+  // The sea stays as it is
+  let maskValue = null;
+  const mask = () => maskValue;
+  createGroundMask("./beach.webp").then((value) => { maskValue = value; });
+
+  const percent = (value) => `${Math.round(value * 100)}%`;
+  const stateLabel = computed(() => `${cycle.state()}, then ${cycle.next()}`);
+  const groundLabel = computed(() => `water ${percent(ground.wetness())} · snow ${percent(ground.snow())}`);
+  const thunderLabel = signal("Arrows: walk");
+  const thunder = (strike) => {
+    // Play the sound of the thunder here
+    setTimeout(() => thunderLabel.set(`Thunder at ${strike.distance} m`), strike.delay);
+  };
+
+  const heroX = signal(820);
+  const heroY = signal(700);
+  const terrain = signal(null);
+  createSurfaceSampler("./beach.webp").then((sampler) => terrain.set(sampler));
+  const under = computed(() => terrain()?.sample(heroX(), heroY()) ?? { surface: "ground", depth: 0 });
+  const heroGround = {
+    // The snow on the ground changes the steps
+    surface: () => (under().surface !== "water" && ground.snow() > 0.5 ? "snow" : under().surface),
+    depth: () => under().depth,
+  };
+  const step = 5;
+  const move = (dx, dy) => () => {
+    heroX.update((value) => Math.min(1890, Math.max(30, value + dx)));
+    heroY.update((value) => Math.min(1270, Math.max(110, value + dy)));
+  };
+  const heroControls = {
+    left: { repeat: true, bind: "left", keyDown: move(-step, 0) },
+    right: { repeat: true, bind: "right", keyDown: move(step, 0) },
+    up: { repeat: true, bind: "up", keyDown: move(0, -step) },
+    down: { repeat: true, bind: "down", keyDown: move(0, step) },
+  };
+</script>

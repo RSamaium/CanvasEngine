@@ -41,10 +41,13 @@ export default defineConfig({
 });
 ```
 
-For production builds, the CanvasEngine plugin automatically keeps PixiJS and
-CanvasEngine runtime modules in stable chunks. If your project already defines
-custom Rollup chunks, keep them as usual; CanvasEngine chunks are applied first
-and your custom chunks are preserved.
+For production builds, the CanvasEngine plugin puts PixiJS and CanvasEngine in
+stable chunks. With Vite 8, each renderer of PixiJS (WebGL, WebGPU, Canvas) has
+its own chunk, and the browser only downloads the one it uses.
+
+If your project already defines custom chunks, keep them as usual: CanvasEngine
+chunks are applied first and yours are preserved. All the renderers are then
+in the same chunk, as with Vite 7.
 
 ```ts
 import { defineConfig } from 'vite';

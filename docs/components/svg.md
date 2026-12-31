@@ -15,6 +15,8 @@ You can use SVG directly in your templates. The compiler will automatically conv
 
 This approach is perfect for simple, static SVG graphics that you want to embed directly in your template.
 
+In a `DOMContainer`, the browser draws the `<svg>` as an element of the page: see [SVG in DOMContainer](/components/dom-container#svg-in-domcontainer).
+
 ## Loading SVG from URL
 
 Use the `Svg` component with the `src` prop to load SVG files from external sources:

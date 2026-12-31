@@ -1,0 +1,38 @@
+<Canvas backgroundColor="#141a26">
+  <Container>
+    <Text text="angle: 0, 90, 180, 270, 45, 225 (red is `from`)" x={30} y={14} size={14} color="#8fa7c1" />
+    @for (box of boxes) {
+      <Rect x={box.x} y={40} width={110} height={80} color={box.color} />
+    }
+    <Rect x={30} y={150} width={200} height={90} borderRadius={20} color={{ colors: ['#ff5f6d', '#ffc371', '#47e0a0'], angle: 90 }} />
+    <Circle x={300} y={195} radius={45} color={{ from: '#fff6c2', to: '#e0561b', radial: true }} />
+    <Triangle x={370} y={150} width={100} height={90} color={{ from: '#7cf5ff', to: '#1f5bd8' }} />
+    <Ellipse x={490} y={150} width={140} height={90} color={{ from: '#c86bff', to: '#2b1055', angle: 135 }} />
+    <Rect x={660} y={155} width={130} height={80} borderRadius={12} color="#141a26" border={{ color: { from: '#ffd166', to: '#ef476f', angle: 90 }, width: 8 }} />
+
+    <Text text="Gradient text" x={30} y={270} size={54} color={{ from: '#ffe259', to: '#ff5f3c' }} />
+    <Text text="Rainbow" x={440} y={270} size={54} color={{ colors: ['#ff5f6d', '#ffc371', '#47e0a0', '#4aa8ff'], angle: 90 }} />
+
+    <Text text="image: stretched, repeat, repeat + scale 2, in a text" x={30} y={360} size={14} color="#8fa7c1" />
+    <Rect x={30} y={385} width={170} height={110} color={{ image: 'back.png' }} />
+    <Rect x={220} y={385} width={170} height={110} borderRadius={20} color={{ texture: tile, repeat: true }} />
+    <Circle x={470} y={440} radius={55} color={{ texture: tile, repeat: true, scale: 2 }} />
+    <Text text="BRICK" x={550} y={385} size={90} style={{ fontWeight: 'bold' }} color={{ texture: tile, repeat: true }} />
+  </Container>
+</Canvas>
+
+<script>
+  import { Texture } from "pixi.js";
+
+  const boxes = [0, 90, 180, 270, 45, 225].map((angle, index) => ({ color: { from: '#ff3b3b', to: '#3b6bff', angle }, x: 30 + index * 130 }));
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 32;
+  const context = canvas.getContext("2d");
+  context.fillStyle = "#d9b79a";
+  context.fillRect(0, 0, 32, 32);
+  context.fillStyle = "#b5533c";
+  context.fillRect(1, 1, 30, 14);
+  context.fillRect(-15, 17, 30, 14);
+  context.fillRect(17, 17, 30, 14);
+  const tile = Texture.from(canvas);
+</script>

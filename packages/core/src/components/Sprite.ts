@@ -1,4 +1,4 @@
-import { Howl } from 'howler';
+import { howler, withLibrary } from "../engine/libraries";
 import { computed, effect, isSignal, Signal } from "@signe/reactive";
 import {
   Application,
@@ -481,23 +481,23 @@ export class CanvasSprite extends DisplayObject(PixiSprite) {
     else if (props.image && this.fullProps.rectangle === undefined) {
       const texture = await setTexture(this.fullProps.image);
       if (texture) {
-        this.texture = texture;
+        this.showTexture(texture);
       }
     } else if (props.texture) {
       if (isElement(props.texture)) {
         const textureInstance = props.texture.componentInstance;
         textureInstance.subjectInit
           .subscribe()
-        this.texture = this.renderer?.generateTexture(props.texture.componentInstance);
+        this.showTexture(this.renderer?.generateTexture(props.texture.componentInstance));
       } else {
-        this.texture = props.texture;
+        this.showTexture(props.texture);
       }
     }
     if (props.rectangle !== undefined) {
       const { x, y, width, height } = props.rectangle?.value ?? props.rectangle;
       const texture = await setTexture(this.fullProps.image);
       if (texture) {
-        this.texture = cutTexture(texture.source, x, y, width, height, getMaxTextureSize(this.renderer));
+        this.showTexture(cutTexture(texture.source, x, y, width, height, getMaxTextureSize(this.renderer)));
       }
     }
 
@@ -505,6 +505,12 @@ export class CanvasSprite extends DisplayObject(PixiSprite) {
     if (this.hitbox && !this.spritesheet) {
       this.applyHitboxAnchor(this.texture.width, this.texture.height);
     }
+  }
+
+  /** The layout scales the sprite for the size of its texture, and does not see that the texture changed. */
+  private showTexture(texture: any) {
+    this.texture = texture;
+    (this.layout as any)?.forceUpdate?.();
   }
 
   async onDestroy(parent: Element, afterDestroy: () => void): Promise<void> {
@@ -618,12 +624,14 @@ export class CanvasSprite extends DisplayObject(PixiSprite) {
     const sound = this.currentAnimation.data.sound;
 
     if (sound) {
-      new Howl({
-        src: sound,
-        autoplay: true,
-        loop: false,
-        volume: 1,
-      })
+      withLibrary(howler, "The sound library", ({ Howl }) => {
+        new Howl({
+          src: sound,
+          autoplay: true,
+          loop: false,
+          volume: 1,
+        });
+      });
     }
 
     // Updates immediately to avoid flickering

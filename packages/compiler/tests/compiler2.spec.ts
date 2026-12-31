@@ -1588,6 +1588,12 @@ describe('DOM', () => {
     expect(output).toBe('h(DOMElement, { element: "input", attrs: { type: \'text\' } })');
   });
 
+  test('should keep blur with the other events of an HTML element', () => {
+    const input = `<input focus={onFocus} blur={onBlur} />`;
+    const output = parser.parse(input);
+    expect(output).toBe('h(DOMElement, { element: "input", attrs: { focus: onFocus, blur: onBlur } })');
+  });
+
   test('should compile div DOM', () => {
     const input = `<div class="container" />`;
     const output = parser.parse(input);

@@ -1,9 +1,10 @@
 import { effect } from '@signe/reactive';
-import { Howl } from 'howler';
+import type { Howl } from 'howler';
 import { Container } from 'pixi.js';
 import { Subscription } from 'rxjs';
 import { Directive, registerDirective } from '../engine/directive';
 import { Element } from '../engine/reactive';
+import { howler, withLibrary } from '../engine/libraries';
 import { calculateDistance, error } from '../engine/utils';
 
 const EVENTS = ['load', 'loaderror', 'playerror', 'play', 'end', 'pause', 'stop', 'mute', 'volume', 'rate', 'seek', 'fade', 'unlock']
@@ -23,13 +24,15 @@ export class Sound extends Directive {
     private eventsFn: ((...args: any[]) => void)[] = []
     private maxVolume: number = 1
     private maxDistance: number = 100
-    private tickSubscription?: Subscription 
+    private tickSubscription?: Subscription
+    private cancelLoading?: () => void
+    /** What changed while the sound library was loading */
+    private updates: any = {}
 
     onInit(element: Element<Container>) { }
 
     onMount(element: Element<Container>) {
         const { props } = element
-        const tick = props.context.tick
         const propsSound = props.sound.value ?? props.sound
 
         // Check if src is null or undefined
@@ -37,6 +40,18 @@ export class Sound extends Directive {
             return
         }
 
+        if (propsSound.spatial && !props.context.soundListenerPosition) {
+            throw new error('SoundListenerPosition directive is required for spatial sound in component parent')
+        }
+
+        this.cancelLoading = withLibrary(howler, 'The sound library', ({ Howl }) => {
+            this.createSounds(Howl, element, { ...propsSound, ...this.updates })
+        })
+    }
+
+    private createSounds(HowlClass: typeof Howl, element: Element<Container>, propsSound: any) {
+        const { props } = element
+        const tick = props.context.tick
         const { src, autoplay, loop, volume, spatial } = propsSound
         
         // Handle multiple sources
@@ -46,7 +61,7 @@ export class Sound extends Directive {
         for (const source of sources) {
             if (!source) continue // Skip null/undefined sources
             
-            const sound = new Howl({
+            const sound = new HowlClass({
                 src: source,
                 autoplay,
                 loop,
@@ -66,11 +81,7 @@ export class Sound extends Directive {
 
         // Setup spatial audio if enabled
         if (spatial && this.sounds.length > 0) {
-            const { soundListenerPosition } = props.context
-            if (!soundListenerPosition) {
-                throw new error('SoundListenerPosition directive is required for spatial sound in component parent')
-            }
-            const { x: listenerX, y: listenerY } = soundListenerPosition
+            const { x: listenerX, y: listenerY } = props.context.soundListenerPosition
             this.tickSubscription = effect(() => {
                 tick()
                 const { x, y } = element.componentInstance
@@ -85,8 +96,14 @@ export class Sound extends Directive {
         this.onUpdate(propsSound)
     }
 
-    onUpdate(props: any) {
-        const soundProps = props.value ?? props
+    onUpdate(props: any, _element?: Element<any>, changed?: string) {
+        let soundProps = props.value ?? props
+        if (changed) {
+            // Only this property: applying `playing` or `seek` again would start or move the sound
+            const [name] = changed.split('.')
+            soundProps = { [name]: soundProps[name] }
+        }
+        if (!howler.current) Object.assign(this.updates, soundProps)
         const { volume, loop, mute, seek, playing, rate, spatial } = soundProps
         // Apply updates to all sounds
         this.sounds.forEach(sound => {
@@ -103,12 +120,15 @@ export class Sound extends Directive {
         
         // Update spatial audio settings
         if (spatial) {
-            this.maxVolume = spatial.maxVolume ?? this.maxVolume
-            this.maxDistance = spatial.maxDistance ?? this.maxDistance
+            // A signal which contains an object gives it in `value`
+            const { maxVolume, maxDistance } = spatial.value ?? spatial
+            this.maxVolume = maxVolume ?? this.maxVolume
+            this.maxDistance = maxDistance ?? this.maxDistance
         }
     }
 
     onDestroy() {
+        this.cancelLoading?.()
         // Stop and clean up all sounds
         this.sounds.forEach(sound => {
             sound.stop()

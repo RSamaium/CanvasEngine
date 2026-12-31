@@ -1,0 +1,49 @@
+<Canvas backgroundColor="#102030">
+  <Container>
+    <Rect id="jumper" x={100} y width={40} height={40} color="orange" controls />
+    <Rect id="lamp" x={300} y={100} width={16} height={16} color />
+    @if (hasBullet) {
+      <Rect id="bullet" x={200} y={100} width={10} height={10} color="white" />
+    }
+    @if (hasEnemy) {
+      <Rect id="enemy" x={500} y={100} width={40} height={40} color="purple" />
+    }
+    <Text id="message" text={message} x={10} y={10} color="white" />
+  </Container>
+</Canvas>
+
+<script>
+  import { computed, signal, tick } from "canvasengine";
+  import { expose } from "@canvasengine/agent";
+
+  const y = signal(300);
+  const color = signal("#ff0000");
+  const hasBullet = signal(false);
+  const hasEnemy = signal(true);
+  const lives = signal(3);
+  const message = signal("Ready");
+  const player = signal({ hp: 10 });
+  let jump = 0;
+  let age = 0;
+
+  tick(() => {
+    age++;
+    if (jump > 0) {
+      jump--;
+      y.set(300 - 100 * Math.sin((jump / 40) * Math.PI));
+      hasBullet.set(jump > 20 && jump < 30);
+      lives.set(jump > 10 ? 1 : 3);
+      if (jump === 0) message.set("Landed");
+    }
+    if (age === 90) hasEnemy.set(false);
+    // From red to blue in one second
+    const blue = Math.min(255, Math.round((age / 60) * 255));
+    color.set("#" + (255 - blue).toString(16).padStart(2, "0") + "00" + blue.toString(16).padStart(2, "0"));
+  });
+
+  const controls = signal({
+    jump: { bind: "j", keyDown: () => { jump = 40; } },
+  });
+
+  expose({ lives, player, height: computed(() => 300 - y()) });
+</script>

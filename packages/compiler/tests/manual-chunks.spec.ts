@@ -1,5 +1,10 @@
 import { describe, expect, test } from "vitest";
-import canvasengine, { canvasengineManualChunks, withCanvasEngineManualChunks } from "../index";
+import canvasengine, {
+  canvasengineManualChunks,
+  createRuntimeChunks,
+  importedNames,
+  withCanvasEngineManualChunks,
+} from "../index";
 
 describe("CanvasEngine Vite production chunks", () => {
   test("groups Pixi modules in a stable Pixi chunk", () => {
@@ -30,6 +35,13 @@ describe("CanvasEngine Vite production chunks", () => {
     ).toBe("canvasengine");
   });
 
+  test("leaves the libraries loaded when needed in their own chunks", () => {
+    const vendor = "/project/node_modules/canvasengine/dist/vendor";
+    expect(canvasengineManualChunks(`${vendor}/howler/dist/howler.js`)).toBeUndefined();
+    expect(canvasengineManualChunks(`${vendor}/@chenglou/pretext/dist/layout.js`)).toBeUndefined();
+    expect(canvasengineManualChunks(`${vendor}/pixi-viewport/dist/pixi_viewport.js`)).toBe("canvasengine");
+  });
+
   test("preserves user manualChunks after CanvasEngine chunks", () => {
     const manualChunks = withCanvasEngineManualChunks((id: string) => {
       if (id.includes("lodash")) return "vendor";
@@ -38,6 +50,110 @@ describe("CanvasEngine Vite production chunks", () => {
     expect(manualChunks("/project/node_modules/pixi.js/lib/index.mjs", {})).toBe("pixi");
     expect(manualChunks("/project/node_modules/lodash-es/lodash.js", {})).toBe("vendor");
     expect(manualChunks("/project/src/main.ts", {})).toBeUndefined();
+  });
+});
+
+describe("chunks with Vite 8", () => {
+  const pixi = "/project/node_modules/pixi.js/lib";
+  const engine = "/project/node_modules/canvasengine/dist";
+  const renderers = `${pixi}/rendering/renderers`;
+  const index = `${pixi}/index.mjs`;
+  const detect = `${renderers}/autoDetectRenderer.mjs`;
+
+  /** module: [static importers, dynamic importers, exports, code] */
+  const graph = (gameCode = "") => {
+    const modules: Record<string, [string[], string[]?, string[]?, string?]> = {
+      "/project/src/main.ts": [[], [], [], gameCode],
+      "/project/src/scene.ts": [[], ["/project/src/main.ts"]],
+      [index]: [["/project/src/main.ts", `${engine}/index.js`]],
+      [detect]: [[index]],
+      [`${renderers}/gl/WebGLRenderer.mjs`]: [[index], [detect], ["WebGLRenderer"]],
+      [`${renderers}/gl/GlTextureSystem.mjs`]: [[index, `${renderers}/gl/WebGLRenderer.mjs`], [], ["GlTextureSystem"]],
+      [`${renderers}/gpu/WebGPURenderer.mjs`]: [[index], [detect], ["WebGPURenderer"]],
+      [`${renderers}/shared/MaskSystem.mjs`]: [
+        [index, `${renderers}/gl/WebGLRenderer.mjs`, `${renderers}/gpu/WebGPURenderer.mjs`],
+        [],
+        ["MaskSystem"],
+      ],
+      "/project/node_modules/earcut/earcut.js": [[detect]],
+      [`${engine}/index.js`]: [["/project/src/main.ts"]],
+      [`${engine}/engine/howler.js`]: [[`${engine}/index.js`]],
+      [`${engine}/vendor/howler/howler.js`]: [[`${engine}/engine/howler.js`], [`${engine}/engine/libraries.js`]],
+      [`${engine}/vendor/later.js`]: [[], [`${engine}/index.js`]],
+      "/project/node_modules/lodash-es/lodash.js": [["/project/src/main.ts"]],
+    };
+    const { name } = createRuntimeChunks();
+    return (id: string) =>
+      name(id, {
+        getModuleInfo: (module) => {
+          const [importers = [], dynamicImporters = [], exports = [], code = ""] = modules[module] ?? [];
+          return { isEntry: module === "/project/src/main.ts", importers, dynamicImporters, exports, code };
+        },
+      });
+  };
+
+  test("a renderer has its own chunk, with what only it needs", () => {
+    const chunk = graph(`import { Container } from "pixi.js"`);
+    expect(chunk(`${renderers}/gl/WebGLRenderer.mjs`)).toBe("pixi-webgl");
+    expect(chunk(`${renderers}/gl/GlTextureSystem.mjs`)).toBe("pixi-webgl");
+    expect(chunk(`${renderers}/gpu/WebGPURenderer.mjs`)).toBe("pixi-webgpu");
+    expect(chunk(`${renderers}/shared/MaskSystem.mjs`)).toBe("pixi");
+    expect(chunk(detect)).toBe("pixi");
+  });
+
+  test("the libraries follow the package which imports them", () => {
+    const chunk = graph();
+    expect(chunk("/project/node_modules/earcut/earcut.js")).toBe("pixi");
+    expect(chunk("/project/node_modules/lodash-es/lodash.js")).toBeUndefined();
+  });
+
+  test("what CanvasEngine loads later stays out of its chunk", () => {
+    const chunk = graph();
+    expect(chunk(`${engine}/index.js`)).toBe("canvasengine");
+    expect(chunk(`${engine}/vendor/later.js`)).toBeUndefined();
+    expect(chunk("/project/src/scene.ts")).toBeUndefined();
+  });
+
+  test("the sound library is loaded at the start only for a game which imports Howler", () => {
+    const howler = `${engine}/vendor/howler/howler.js`;
+    expect(graph(`import { Sprite } from "canvasengine"`)(howler)).toBeUndefined();
+    expect(graph(`import { Howler } from "canvasengine"`)(howler)).toBe("canvasengine");
+    expect(graph(`import * as canvasengine from "canvasengine"; use(canvasengine)`)(howler)).toBe("canvasengine");
+  });
+
+  test.each([
+    `import { WebGLRenderer } from "pixi.js"`,
+    `import * as PIXI from "pixi.js"; new PIXI.WebGLRenderer()`,
+    `import * as PIXI from "pixi.js"; window.PIXI = PIXI`,
+  ])("a renderer the game imports itself is loaded at the start: %s", (code) => {
+    const chunk = graph(code);
+    expect(chunk(`${renderers}/gl/WebGLRenderer.mjs`)).toBe("pixi");
+    expect(chunk(`${renderers}/gl/GlTextureSystem.mjs`)).toBe("pixi");
+  });
+
+  test.each([
+    [`import { Sprite as a, type Texture } from "pixi.js"; import b from "x"`, ["Sprite", "Texture"]],
+    [`import { x } from "x"; export { Text } from 'pixi.js'`, ["Text"]],
+    [`import * as P from "pixi.js"; new P.Sprite(); a.P; P.Text`, ["Sprite", "Text"]],
+    [`import * as P from "pixi.js"; P[name]`, "all"],
+    [`export * from "pixi.js"`, "all"],
+    [`import { gif } from "pixi.js/gif"`, []],
+  ])("reads the names of %s", (code, names) => {
+    expect(importedNames(code, "pixi.js")).toEqual(names);
+  });
+
+  const configure = (output: any, meta: any = { rolldownVersion: "1.0.0" }) => {
+    const config: any = { build: { rollupOptions: { output } } };
+    (canvasengine() as any).config.call({ meta }, config, { command: "build" });
+    return config.build.rollupOptions.output;
+  };
+
+  test("keeps the chunks of the project, and Rollup", () => {
+    expect(configure(undefined).codeSplitting.groups).toHaveLength(1);
+    expect(configure({ manualChunks: () => "mine" }).codeSplitting).toBeUndefined();
+    expect(configure({ manualChunks: () => "mine" }).manualChunks("/project/src/a.ts", {})).toBe("mine");
+    expect(configure({ codeSplitting: false })).toEqual({ codeSplitting: false });
+    expect(configure(undefined, { rollupVersion: "4" }).manualChunks).toBeTypeOf("function");
   });
 });
 
