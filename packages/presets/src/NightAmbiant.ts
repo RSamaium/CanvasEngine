@@ -251,7 +251,9 @@ export function createNightFilter(
   });
   const nightUniforms = (nightFilter as any).resources.nightUniforms.uniforms as NightUniformValues;
 
-  const nowSeconds = () => Date.now() / 1000;
+  // The flames start at the same point each time the game is played again
+  const startedAt = performance.now();
+  const elapsedSeconds = () => (performance.now() - startedAt) / 1000;
   const setColorUniform = (name: "uDarknessColor" | "uHazeColor", color: Float32Array) => {
     const current = nightUniforms[name];
     if (current instanceof Float32Array && current.length >= color.length) {
@@ -282,7 +284,7 @@ export function createNightFilter(
         viewportOriginY = origin.y;
       }
     }
-    const time = nowSeconds();
+    const time = elapsedSeconds();
 
     uSpots.fill(0);
     for (let i = 0; i < spotCount; i++) {
