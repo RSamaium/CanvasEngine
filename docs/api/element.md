@@ -92,10 +92,21 @@ The Element interface represents a component in the framework. It contains all t
 You can access directive instances through the `directives` property. Each directive is stored with its attribute name as the key.
 
 ```html
-<Sprite image="path/to/image.png" controls drag />
+<Sprite image="path/to/image.png" x={x} controls={controls} drag={true} />
 
 <script>
-  import { mount } from 'canvasengine';
+  import { mount, signal } from 'canvasengine';
+
+  const x = signal(0);
+  const controls = {
+    right: {
+      repeat: true,
+      bind: 'right',
+      keyDown() {
+        x.update((x) => x + 10);
+      },
+    },
+  };
 
   mount((element) => {
     // Access the controls directive instance
