@@ -34,6 +34,11 @@ export interface Node3DProps {
   label?: string;
   /** Pointer events mode; set automatically to `'static'` when an event handler is given */
   eventMode?: "none" | "passive" | "auto" | "static" | "dynamic";
+  /**
+   * A click with the left button of the mouse, or a tap with a finger. The other buttons of the
+   * mouse do not call it: use `rightclick`, or `pointertap` which receives every button.
+   */
+  click?: (event: any) => void;
   /** CSS cursor shown over the node, such as `"pointer"` */
   cursor?: string;
   /** What the pointer hits: `"box"` (default for meshes), `"geometry"`, `"sphere"`, or a shape */
@@ -68,6 +73,14 @@ export const EVENTS_3D = [
   "rightup",
   "wheel",
 ];
+
+/** The PixiJS event an event prop listens to. The `click` of PixiJS is only sent for a mouse, never for a finger. */
+const pixiEventName = (prop: string) => (prop === "click" ? "pointertap" : prop);
+
+/** Ignores the secondary buttons of the mouse, which `pointertap` receives. A keyboard event has no button. */
+const onMainButton = (handler: (event: any) => void) => (event: any) => {
+  if (!event?.button) handler(event);
+};
 
 /**
  * Finds the Container3D a child must attach to: the scene root of the nearest
@@ -123,6 +136,7 @@ export function Node3D(Base: new (...args: any[]) => Container3D): any {
     fullProps: Node3DProps = {};
     isMounted = false;
     element: Element<any> | null = null;
+    /** The listener of each event, by prop name: `click` and `pointertap` listen to the same PixiJS event */
     _handlers = new Map<string, (...args: any[]) => void>();
     _dragCleanup: (() => void) | null = null;
     _boneOwner: any = null;
@@ -211,11 +225,12 @@ export function Node3D(Base: new (...args: any[]) => Container3D): any {
       for (const name of EVENTS_3D) {
         if (!(name in props)) continue;
         const previous = this._handlers.get(name);
-        if (previous) node.off(name, previous);
+        if (previous) node.off(pixiEventName(name), previous);
         const handler = props[name];
         if (typeof handler === "function") {
-          node.on(name, handler);
-          this._handlers.set(name, handler);
+          const listener = name === "click" ? onMainButton(handler) : handler;
+          node.on(pixiEventName(name), listener);
+          this._handlers.set(name, listener);
           hasHandler = true;
         } else {
           this._handlers.delete(name);
@@ -306,7 +321,7 @@ export function Node3D(Base: new (...args: any[]) => Container3D): any {
 
     onDestroy(_parent: Element<any>, afterDestroy?: () => void) {
       const node = this as any;
-      for (const [name, handler] of this._handlers) node.off(name, handler);
+      for (const [name, handler] of this._handlers) node.off(pixiEventName(name), handler);
       this._handlers.clear();
       this._dragCleanup?.();
       this._boneOwner?.detachFromBone?.(this);

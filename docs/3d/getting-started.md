@@ -145,6 +145,31 @@ Picking is turned on automatically when you pass an event handler: you do not ne
 />
 ```
 
+`click` works as on a 2D component: it is called by the left button of the mouse and by a tap with a finger. The other buttons of the mouse do not call it, so a node can have one action for each button:
+
+```html
+<Mesh3D geometry={{ type: "cube" }} click={attack} rightclick={openMenu} />
+
+<script>
+  const attack = () => {
+    console.log("attack");
+  };
+  const openMenu = () => {
+    console.log("menu");
+  };
+</script>
+```
+
+| Event | Left button | Middle button | Right button | Finger |
+|-------|-------------|---------------|--------------|--------|
+| `click` | yes | no | no | yes |
+| `rightclick` | no | no | yes | no |
+| `pointertap` | yes | yes | yes | yes |
+
+::: tip
+`pointertap` receives every button. Read `event.button` to know which one: `0` for the left button, `1` for the middle one, `2` for the right one.
+:::
+
 ## Dragging
 
 `drag3d` lets the user drag a node with the pointer. The node slides on a plane through its position, the ground plane by default. While dragging, an orbit camera does not turn.
