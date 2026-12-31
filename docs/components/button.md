@@ -38,11 +38,13 @@ The Button component provides an interactive button with visual feedback for dif
 
 | Event | Type | Description |
 |-------|------|-------------|
-| `click` | `(event: FederatedPointerEvent) => void` | Fired when button is clicked |
+| `click` | `(event: FederatedPointerEvent) => void` | Fired when button is clicked, with the left button of the mouse, a finger or the keyboard |
 | `hoverEnter` | `(event: FederatedPointerEvent) => void` | Fired when mouse enters button |
 | `hoverLeave` | `(event: FederatedPointerEvent) => void` | Fired when mouse leaves button |
 | `pressDown` | `(event: FederatedPointerEvent) => void` | Fired when button is pressed down |
 | `pressUp` | `(event: FederatedPointerEvent) => void` | Fired when button is released |
+
+The other buttons of the mouse do not press the button: a right click calls neither `click` nor `pressDown`, and does not trigger `controlName`.
 
 ## Button States
 

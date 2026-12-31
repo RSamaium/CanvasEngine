@@ -120,6 +120,10 @@ export interface DisplayObjectProps {
     accessible?: AccessibleProps;
 
     // Events
+    /**
+     * A click with the main button of the mouse, a tap with a finger, or Enter on an `accessible` element.
+     * The other buttons of the mouse do not call it: use `rightclick`, or `pointertap` which receives every button.
+     */
     click?: PIXI.FederatedEventHandler;
     mousedown?: PIXI.FederatedEventHandler;
     mouseenter?: PIXI.FederatedEventHandler;

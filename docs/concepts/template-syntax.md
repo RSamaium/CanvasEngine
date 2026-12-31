@@ -145,6 +145,33 @@ You can use arrow functions in your event listeners.
 ```
 :::
 
+### Mouse buttons
+
+`click` is called by the left button of the mouse, by a tap with a finger, and by the keyboard on an [accessible](/concepts/accessibility) element. The other buttons of the mouse do not call it, so an element can have one action for each button:
+
+```html
+<Rect width={100} height={100} color="red" click={attack} rightclick={openMenu} />
+
+<script>
+  const attack = () => {
+    console.log("attack");
+  };
+  const openMenu = () => {
+    console.log("menu");
+  };
+</script>
+```
+
+| Event | Left button | Middle button | Right button | Finger |
+|-------|-------------|---------------|--------------|--------|
+| `click` | yes | no | no | yes |
+| `rightclick` | no | no | yes | no |
+| `pointertap` | yes | yes | yes | yes |
+
+::: tip
+`pointertap` receives every button. Read `event.button` to know which one: `0` for the left button, `1` for the middle one, `2` for the right one.
+:::
+
 > Use PixiJS events (https://pixijs.download/release/docs/scene.Container.html)
 
 ## Conditional rendering
