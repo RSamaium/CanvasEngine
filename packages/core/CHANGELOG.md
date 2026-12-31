@@ -1,5 +1,40 @@
 # canvasengine
 
+## 2.8.0
+
+### Minor Changes
+
+- 1a160b6: New `accessible` prop on every element: it can be reached with the Tab key and is read by screen readers. `Button` gives its text and its `disabled` state.
+- 67ea113: New `BitmapText` component, for the texts which change often: damage numbers, scores, timers. It takes the props of `Text` (`text`, `size`, `color`, `fontFamily`, `style`), or a bitmap font file with `font`.
+- c840fce: `Container` accepts `cacheAsTexture`: its content is drawn once in an image, and again only when something changes inside, or when `cacheKey` changes if you give one.
+- 94c80c1: New `Capture` component to show another element live (minimap, mirror), and `captureImage()` to take a picture of it. The element is named with `captureAs`.
+- 92a15bb: New `Card3D` component: a card with two sides which turns in space, with `flip`, `tilt` and `perspective`.
+- 142f642: New `Gif` component: shows an animated GIF, with `playing`, `loop` and `speed`.
+- d519c42: The `color` of `Rect`, `Circle`, `Ellipse`, `Triangle` and `Text` accepts a gradient or an image, and `gradient()` makes one for a `draw` function.
+- d1e622b: New `HTMLText` component: several styles in one text, with HTML tags or your own, and `escapeHTML` for what players write.
+- d3e937c: The layout library (59 kB) is downloaded with the first element whose place depends on it. `bootstrapCanvas(root, App, { enableLayout: true })` loads it before the start, as before.
+- c897e7a: The libraries for sound (howler), gamepads (joypad.js) and wrapped texts (pretext) are downloaded the first time an element needs them. `Howler` and `Howl` are still exported.
+- 78cc77a: New `Particles` component: thousands of small images, created and moved by two functions (`create` and `update`).
+- 2045d9b: New `RenderLayer` component and `layer` prop: draw an element above others while it keeps the position, scale and opacity of its parent, for example the name of a hero above the roofs.
+- 91b6a85: New `Rope` component: an image bent along points, or a rope which hangs between two ends.
+- e4feadd: A game only contains the components and the presets it uses: the packages are published as separate files. A small game downloads 14% less JavaScript, and 17% less with `Weather`.
+
+  Each component registers itself when it is imported, which the compiler does for a template. `createComponent(name)` still works with a component which is never imported: the Vite plugin finds these calls and keeps the components. Update `@canvasengine/compiler` with `canvasengine`. Without the plugin, call `registerAllComponents()`. The `autoRegister` option has no effect anymore.
+
+- 9807f17: `Text` accepts `letters` to animate each letter: `shake`, `wave`, `bounce`, `pulse`, `rainbow`, or your own function. It works with `typewriter`.
+- 03c8509: New `useAssets()` to load the files of a scene with a progress bar, and `preloadAssets()` to prepare the next scene in the background.
+- 562ca86: `preference: 'webgpu'` in `bootstrapCanvas` draws with WebGPU, and uses WebGL when it cannot start. Sprite shadows work with it, and effects written for WebGL only are named in the console.
+
+### Patch Changes
+
+- 53abf81: The agent waits for the libraries the engine downloads when an element needs them. Just after `run`, an element placed by the layout could be missing from the image.
+- a1491fb: `click` is no longer called by the right and middle buttons of the mouse: an element with `click` and `rightclick` did both at once. `Button` is no longer pressed by them either. `pointertap` still receives every button.
+- 1aa48c8: A signal inside the object given to a directive, as in `sound={{ src, playing }}` or `viewportFollow={{ speed }}`, updates the directive when it changes. `onUpdate` of a directive receives the path of this property as third argument.
+- 55e4480: Fix what an HTML tag of a `DOMContainer` contains: the content of an `@if` which is already true is mounted (`mount`, `value={signal}`...), a `Sprite` and an asynchronous component are displayed at any depth, and the content of a condition or a loop stays at its place among the other tags
+- a7a7eda: In a `DOMContainer`, the `blur` event of an HTML element calls its handler, and an `<svg>` is displayed as an element of the page instead of stopping the display of the scene.
+- 247e48d: In production with Vite 8, each renderer of PixiJS (WebGL, WebGPU, Canvas) has its own file, and the browser only downloads the one it uses.
+- 212ac9a: `Sprite`: it has the right size in a layout, such as directly in `Canvas`, when its image is loaded after the first layout. It was scaled for the size of the empty texture, thus drawn hundreds of times too large.
+
 ## 2.7.1
 
 ### Patch Changes

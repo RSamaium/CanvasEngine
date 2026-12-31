@@ -1,5 +1,42 @@
 # @canvasengine/presets
 
+## 2.7.0
+
+### Minor Changes
+
+- 621cc37: `FogOfWar` is drawn by a shader, so **the fog of existing games looks different**. Its cells are no longer visible, its border is soft and irregular, dark clouds move in the unknown parts, and the places appear and fade little by little. New props: `clouds`, `cloudColor`, `edgeNoise` and `fadeTime`. `clouds={0} edgeNoise={0} fadeTime={0}` gives a plain fog with round borders.
+
+  Only the cells around the vision are computed again, so a large map costs less CPU. The answers of the controller do not change. `FogOfWar` is now a container with a mesh, no longer a `Sprite`: it has no `texture`, and takes no place in the layout of its parent.
+
+- 7867d4a: `FogOfWar`: `obstacleMap` gives the tiles which block the vision, such as walls and doors.
+- e4feadd: A game only contains the components and the presets it uses: the packages are published as separate files. A small game downloads 14% less JavaScript, and 17% less with `Weather`.
+
+  Each component registers itself when it is imported, which the compiler does for a template. `createComponent(name)` still works with a component which is never imported: the Vite plugin finds these calls and keeps the components. Update `@canvasengine/compiler` with `canvasengine`. Without the plugin, call `registerAllComponents()`. The `autoRegister` option has no effect anymore.
+
+- 37984ce: `Weather`: three props for all the effects, which do nothing by default. `gusts` makes the wind rise and fall, `ambience` colors the scene with the light of the effect (`ambienceColor` to choose it), and `transition` fades from one effect to another. The snow no longer jumps when its wind changes.
+
+  The effects are drawn better, so **the weather of existing games looks different**. The rain leans with the wind and is visible on clear grounds, the snow has several depths and its blizzards blow, the sand has sheets of dust, the embers, the fireflies and the spores have a sharp heart, and there are more leaves, petals and ash, some of them blurred and close to the eye. `maxDrops` is higher in most of the particle presets: give a lower one to draw fewer particles.
+
+  `Weather` takes no place in the layout of its parent: directly in `Canvas`, it covers the scene instead of being put next to the other children.
+
+- 6f08fa1: `Weather`: thunderstorms. `lightning` is the number of strikes in a minute, with any effect, and `onLightning` tells when to play the thunder. The light is soft and single for the players who ask their system for less motion.
+
+  `Weather`: new effects `hail`, `aurora`, `underwater`, `heat`, `bubbles`, and `clear`, which draws nothing. 11 new presets, such as `thunderstorm`, `hailstorm`, `northernLights`, `lagoon` and `desertHeat`. `preset` can be a signal.
+
+  `WeatherGround`: a ground which gets wet, with puddles, or white with snow, then dries and melts. `maxSnow` and `maxWetness` limit them: `maxSnow={0}` never makes the ground white. `useGroundLevels()` gives the water and the snow to the game, and `createGroundMask()` keeps the sea of a map out of it.
+
+  `WeatherCycle` and `useWeatherCycle()`: a weather which changes by itself, from one state to another, with durations and chances.
+
+### Patch Changes
+
+- 145bef3: `DayNightCycle` and `NightAmbient`: `flicker` and `pulse` count the time from the display of the component, and no longer from the opening of the page or the time of the computer. The same game played again gives the same image, which the screenshots of a test need.
+- 8639f87: `Fx` without `seed` draws its seed with `Math.random()`, and no longer takes the time of the computer. A game played again with the same `Math.random()`, as `@canvasengine/agent` does, gives the same image, which the screenshots of a test need. For a player, the effects still vary each time.
+- 58ff95e: `Weather` and `FogOfWar`: they keep working in a tracked loop when their item is given again with the same key. The snow, the fog, the clouds and the rays stood still, and the fog of war was no longer updated. They also take the new props of the item.
+
+  `Weather`: `effect` can change while the component is mounted, between all the effects, the rain and the particles included. The effect is now drawn inside a container, which receives the display props.
+
+- 562ca86: `preference: 'webgpu'` in `bootstrapCanvas` draws with WebGPU, and uses WebGL when it cannot start. Sprite shadows work with it, and effects written for WebGL only are named in the console.
+
 ## 2.6.2
 
 ### Patch Changes
