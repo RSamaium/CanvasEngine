@@ -16,7 +16,7 @@
 
 ```html
 <Canvas backgroundColor="#1a472a">
-    <Viewport worldWidth={2048} worldHeight={2048} screen>
+    <Viewport worldWidth={2048} worldHeight={2048}>
         <NightAmbient
             spots={lightSpots}
             darkness={{

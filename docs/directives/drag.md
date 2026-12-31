@@ -7,7 +7,7 @@ The Drag directive allows you to make display objects draggable with the mouse o
 To make an element draggable, simply add the `drag` attribute to it:
 
 ```html
-<Sprite image="path/to/image.png" drag />
+<Sprite image="path/to/image.png" drag={true} />
 ```
 
 ## Configuration Options

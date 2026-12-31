@@ -4,7 +4,8 @@ export function resolveValue<T>(value: T | (() => T)): T {
   return typeof value === "function" ? (value as () => T)() : value;
 }
 
-export function createRandom(seed = Date.now()) {
+/** Without `seed`, draws one with `Math.random()`: a game played again with the same `Math.random()` gives the same effects. */
+export function createRandom(seed = Math.random() * 4294967296) {
   let state = seed >>> 0;
   return () => {
     state = (state * 1664525 + 1013904223) >>> 0;
