@@ -354,8 +354,8 @@ const resolveCasterFromInstance = (instance: any): ResolvedCaster | null => {
   return resolveCasterOptions(rawShadowCaster);
 };
 
-const collectShadowCasters = (root: any): Array<{ instance: any; caster: ResolvedCaster }> => {
-  const collected: Array<{ instance: any; caster: ResolvedCaster }> = [];
+const collectShadowCasters = (root: any): any[] => {
+  const collected: any[] = [];
   const stack: any[] = [root];
 
   while (stack.length > 0) {
@@ -365,9 +365,8 @@ const collectShadowCasters = (root: any): Array<{ instance: any; caster: Resolve
       const child = children[i];
       if (!child || child[SHADOW_MANAGED_MARK]) continue;
 
-      const caster = resolveCasterFromInstance(child);
-      if (caster && child.parent) {
-        collected.push({ instance: child, caster });
+      if (child.parent && resolveCasterFromInstance(child)) {
+        collected.push(child);
       }
 
       if (Array.isArray(child.children) && child.children.length > 0) {
@@ -969,7 +968,7 @@ export function SpriteShadows(options: SpriteShadowsProps = {}) {
       }
       return entry;
     };
-    let cachedCasters: Array<{ instance: any; caster: ResolvedCaster }> = [];
+    let cachedCasters: any[] = [];
     let accumulatorMs = 0;
     let scanAccumulatorMs = 0;
     let forceRefresh = true;
@@ -1020,8 +1019,11 @@ export function SpriteShadows(options: SpriteShadowsProps = {}) {
       const activeCasters = new Set<any>();
 
       for (let i = 0; i < casters.length; i++) {
-        const { instance: casterInstance, caster } = casters[i];
+        const casterInstance = casters[i];
         if (!casterInstance || !casterInstance.parent || casterInstance.destroyed) continue;
+        // Read now, not at the last scan: a new animation changes the scale and the feet of its caster at once
+        const caster = resolveCasterFromInstance(casterInstance);
+        if (!caster) continue;
         activeCasters.add(casterInstance);
 
         let managed = managedByCaster.get(casterInstance);

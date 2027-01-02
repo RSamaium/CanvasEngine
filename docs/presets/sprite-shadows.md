@@ -92,7 +92,7 @@ To cast a shadow, a sprite must be tagged with `shadowCaster`.
 | `mode` | `'multi' \| 'strongest' \| 'blend2'` | `'multi'` | `multi`: one shadow per light; `strongest`: dominant light only; `blend2`: one shadow averaging the two strongest lights |
 | `maxShadows` | `number` | `3` | Maximum shadows per caster in `multi` mode |
 | `updateHz` | `number \| Signal<number> \| () => number` | `60` | Shadow recompute frequency |
-| `scanHz` | `number \| Signal<number> \| () => number` | `8` | Scene scan frequency used to discover added, removed, or retagged shadow casters |
+| `scanHz` | `number \| Signal<number> \| () => number` | `8` | Scene scan frequency used to discover added casters. The options of a known caster are read at each update (`updateHz`) |
 | `cullToViewport` | `boolean \| Signal<boolean> \| () => boolean` | `false` | Hide and skip shadow updates for casters outside the visible target bounds |
 | `shadowColor` | `string \| number` | `0x0a0c16` | Shadow tint |
 | `opacity` | `number \| Signal<number>` | `0.5` | Opacity of the merged shadow layer (`0.3` to `0.5` looks like most 2D RPGs) |
